@@ -852,11 +852,6 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             } else vm.discoverWifiDirect()
         } else perms.launch(missing)
     }
-    LaunchedEffect(scannedCode, matchingPeers, connected, connecting) {
-        if (scannedCode.length == 6 && connected.isEmpty() && connecting.isEmpty() && wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DISCOVERING) {
-            matchingPeers.firstOrNull()?.let { peer -> vm.connectWifiDirect(peer.address) }
-        }
-    }
     LaunchedEffect(expiresAt, showOwnQr) {
         while (showOwnQr && expiresAt > 0L) {
             val remaining = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
