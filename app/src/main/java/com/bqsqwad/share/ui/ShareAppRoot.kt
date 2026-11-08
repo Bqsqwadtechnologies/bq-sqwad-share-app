@@ -850,7 +850,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         if (showOwnQr && scannedCode.isBlank()) {
                 vm.stopWifiDirectDiscovery()
                 vm.startSendSession()
-            } else vm.discoverWifiDirect()
+            } else if (scannedCode.isNotBlank()) vm.discoverForScannedSession() else vm.discoverWifiDirect()
         }
     }
     LaunchedEffect(requiredPermissions, showOwnQr, scannedCode) {
