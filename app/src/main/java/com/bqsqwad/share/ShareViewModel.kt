@@ -1,9 +1,11 @@
 package com.bqsqwad.share
 
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.content.pm.PackageManager
 import android.os.StatFs
@@ -382,6 +384,27 @@ class ShareViewModel @Inject constructor(
         val total = stat.blockCountLong * stat.blockSizeLong
         val free = stat.availableBlocksLong * stat.blockSizeLong
         return free to total
+    }
+
+    private suspend fun publishReceivedPhotoToGallery(file: File, mime: String) = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < 29 || !file.isFile || !mime.startsWith("image/")) return@withContext
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BQ Sqwad Share")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext
+        try {
+            val output = resolver.openOutputStream(uri) ?: error("Could not open gallery destination.")
+            output.use { stream -> file.inputStream().use { input -> input.copyTo(stream) } }
+            val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            resolver.update(uri, ready, null, null)
+        } catch (failure: Exception) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
     }
 
     fun record(name: String, mime: String, bytes: Long, direction: String, peer: String, path: String?) {
@@ -974,6 +997,10 @@ class ShareViewModel @Inject constructor(
                         val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, folderFor(kind))
                         val destination = withContext(Dispatchers.IO) {
                             FileUtilities.copyToUniqueDestination(completed, directory, name)
+                        }
+                        if (mime.startsWith("image/")) {
+                            runCatching { publishReceivedPhotoToGallery(destination, mime) }
+                                .onFailure { incomingTransferMessage.value = "Photo received in BQ Sqwad Share. Gallery indexing could not complete." }
                         }
                         record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
                         incomingTransferMessage.value = "Received and verified: " + destination.name
