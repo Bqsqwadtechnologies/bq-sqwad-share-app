@@ -1295,7 +1295,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CompanyIdentityLogo(Modifier.size(48.dp), stringResource(R.string.company))
+                BrandLogo(Modifier.size(48.dp), stringResource(R.string.app_name))
             }
         }
         item {
@@ -1785,8 +1785,12 @@ private fun More() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            CompanyIdentityLogo(Modifier.size(64.dp), stringResource(R.string.company))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompanyIdentityLogo(Modifier.size(38.dp), stringResource(R.string.company))
+                Text("Product of BQ Sqwad Technologies", style = MaterialTheme.typography.titleSmall)
+            }
+            BrandLogo(Modifier.size(56.dp), stringResource(R.string.app_name))
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1811,7 +1815,10 @@ private fun More() {
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Contact BQ Sqwad Technologies", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompanyIdentityLogo(Modifier.size(28.dp), stringResource(R.string.company))
+                    Text("Contact BQ Sqwad Technologies", style = MaterialTheme.typography.titleMedium)
+                }
                 Text("For support, privacy questions or feedback, contact our team.")
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:bqsqwadtechnologies@bqsqwadai.com"))) }
