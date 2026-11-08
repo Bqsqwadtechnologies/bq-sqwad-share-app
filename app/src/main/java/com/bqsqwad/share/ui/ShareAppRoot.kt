@@ -50,6 +50,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -372,7 +374,9 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 TeamSharingScreen(vm)
                             }
                         }
-                        composable("more") { More() }
+                        composable("contacts") { ContactTransferScreen(nav, vm) }
+                        composable("bluetooth") { BluetoothTransferScreen() }
+                        composable("more") { More(nav) }
                         composable("debug") { Debug(ads) }
                     }
                 }
@@ -1761,7 +1765,7 @@ private fun Chat(vm: ShareViewModel) {
 }
 
 @Composable
-private fun More() {
+private fun More(nav: NavHostController) {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -1769,6 +1773,24 @@ private fun More() {
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             CompanyIdentityLogo(Modifier.size(64.dp), stringResource(R.string.company))
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Contacts", style = MaterialTheme.typography.titleMedium)
+                        Text("Send selected contacts as vCards over the secure connection.")
+                    }
+                    IconButton(onClick = { nav.navigate("contacts") }) { Icon(Icons.Filled.Contacts, contentDescription = "Open contacts") }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Bluetooth transfer", style = MaterialTheme.typography.titleMedium)
+                        Text("Share files independently through Android Bluetooth sharing.")
+                    }
+                    IconButton(onClick = { nav.navigate("bluetooth") }) { Icon(Icons.Filled.Bluetooth, contentDescription = "Open Bluetooth transfer") }
+                }
+            }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

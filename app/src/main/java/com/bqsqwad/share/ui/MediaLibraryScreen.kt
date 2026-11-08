@@ -402,7 +402,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
             if (selectedMediaKeys.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${selectedMediaKeys.size} selected", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = {
+                    IconButton(onClick = {
                         val chosen = visibleMedia.filter { it.key in selectedMediaKeys }
                         if (chosen.isNotEmpty() && vm != null && nav != null) {
                             vm.queueFiles(chosen.map { it.uri }, autoSend = true)
