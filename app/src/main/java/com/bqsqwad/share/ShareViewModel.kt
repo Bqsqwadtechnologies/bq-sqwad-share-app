@@ -153,7 +153,11 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             wifiDirect.incomingMessages.collect { encrypted ->
                 val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
-                val plain = runCatching { cipher.decrypt(encrypted) }.getOrNull() ?: return@collect
+                val plain = runCatching { cipher.decrypt(encrypted) }.getOrElse {
+                    incomingTransferMessage.value = "Secure Wi-Fi Direct pairing failed. Scan the current QR code and reconnect."
+                    wifiDirect.closeLink()
+                    return@collect
+                }
                 wifiIncomingFrames.emit(plain)
                 if (handleWifiDirectControl(plain)) return@collect
                 if (handleChatPayload(wifiPeerId, plain)) return@collect
