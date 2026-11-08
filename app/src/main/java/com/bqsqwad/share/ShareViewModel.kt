@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.content.pm.PackageManager
 import android.os.StatFs
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bqsqwad.share.common.SessionCrypto
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -162,10 +164,14 @@ class ShareViewModel @Inject constructor(
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val vmHandler = CoroutineExceptionHandler { _, failure ->
+        Log.e("ShareViewModel", "Unhandled Wi-Fi pairing coroutine failure", failure)
+        incomingTransferMessage.value = failure.message ?: "The connection encountered an unexpected error. Please try again."
+    }
     private val resumableReceiver by lazy { ResumableFileReceiver(File(context.filesDir, "resumable-incoming")) }
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(vmHandler) {
             wifiDirect.incomingMessages.collect { encrypted ->
                 val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
                 val plain = runCatching { cipher.decrypt(encrypted) }.getOrElse {
@@ -180,7 +186,7 @@ class ShareViewModel @Inject constructor(
                 handleResumableFrame(wifiPeerId, plain)
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(vmHandler) {
             wifiDirect.linkReady.collect { ready ->
                 if (!ready) {
                     pairingTimeoutJob?.cancel()
@@ -195,7 +201,7 @@ class ShareViewModel @Inject constructor(
                     ensureWifiCipher()
                     sendChatHello(wifiPeerId)
                     pairingTimeoutJob?.cancel()
-                    pairingTimeoutJob = viewModelScope.launch {
+                    pairingTimeoutJob = viewModelScope.launch(vmHandler) {
                         delay(15_000L)
                         if (!chatSessionReady.value && wifiDirect.linkReady.value) {
                             rejectUnpairedPeer("The selected phone did not authenticate this QR session. Choose another device or scan again.")
@@ -204,7 +210,7 @@ class ShareViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(vmHandler) {
             wifiDirect.groupInfo.collect { group ->
                 if (group == null && sessionWasAuthenticated.get() &&
                     receiveExpiresAt.value > System.currentTimeMillis()
@@ -214,7 +220,7 @@ class ShareViewModel @Inject constructor(
             }
         }
         // Recover interrupted direct transfers after process death so the user can retry.
-        viewModelScope.launch {
+        viewModelScope.launch(vmHandler) {
             withContext(Dispatchers.IO) { resumableReceiver.cleanupExpired() }
             val transferRows = dao.observeAll().first()
             // A process restart means the local browser-share server is gone.
