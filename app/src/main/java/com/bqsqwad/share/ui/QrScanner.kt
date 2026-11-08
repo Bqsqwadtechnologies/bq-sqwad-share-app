@@ -54,8 +54,8 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
     }
     var error by remember { mutableStateOf<String?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = it
-        if (!it) error = "Camera permission was not granted."
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (!granted) error = "Camera permission was not granted. Allow it in Android settings to scan QR codes." else error = null
     }
 
     LaunchedEffect(granted) {
@@ -69,8 +69,11 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Camera permission is required to scan a BQ Sqwad Share QR code.")
-            Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Request camera permission") }
+            if (error != null) {
+                Button(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
+                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+            }
         }
         return
     }
