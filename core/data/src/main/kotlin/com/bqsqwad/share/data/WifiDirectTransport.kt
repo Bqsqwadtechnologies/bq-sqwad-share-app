@@ -17,6 +17,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -126,7 +127,8 @@ class WifiDirectTransport @Inject constructor(
         }
         val broadcast = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
-                when (intent?.action) {
+                try {
+                    when (intent?.action) {
                     WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> requestPeers()
                     WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
                         val network = if (Build.VERSION.SDK_INT >= 33) {
@@ -150,6 +152,8 @@ class WifiDirectTransport @Inject constructor(
                             WifiP2pManager.WIFI_P2P_STATE_ENABLED
                         _error.value = if (enabled) null else "Enable Wi-Fi to use nearby device transfer."
                     }
+                } catch (failure: Throwable) {
+                    _error.value = failure.message ?: "A Wi-Fi Direct system event could not be processed."
                 }
             }
         }
@@ -216,16 +220,21 @@ class WifiDirectTransport @Inject constructor(
 
     private fun requestPeers() {
         if (!hasWifiPermission() || closed.get()) return
-        p2pManager().requestPeers(p2pChannel()) { list: WifiP2pDeviceList ->
-            _peers.value = list.deviceList.map { device: WifiP2pDevice ->
-                Peer(device.deviceAddress, device.deviceName.ifBlank { "Nearby device" }, device.status)
-            }.sortedBy { it.name.lowercase() }
-        }
+        runCatching {
+            p2pManager().requestPeers(p2pChannel()) { list: WifiP2pDeviceList? ->
+                val devices = list?.deviceList ?: return@requestPeers
+                _peers.value = devices.map { device: WifiP2pDevice ->
+                    Peer(device.deviceAddress.orEmpty(), device.deviceName.orEmpty().ifBlank { "Nearby device" }, device.status)
+                }.sortedBy { it.name.lowercase() }
+            }
+        }.onFailure { _error.value = it.message ?: "Nearby devices could not be loaded." }
     }
 
     private fun requestConnectionInfo() {
         if (!hasWifiPermission() || closed.get()) return
-        p2pManager().requestConnectionInfo(p2pChannel()) { info ->
+        runCatching {
+            p2pManager().requestConnectionInfo(p2pChannel()) { info ->
+            if (info == null || closed.get()) return@requestConnectionInfo
             _groupInfo.value = info
             _connected.value = info.groupFormed
             _connectionStage.value = if (info.groupFormed) ConnectionStage.GROUP_CONNECTED else ConnectionStage.CONNECTING
@@ -269,7 +278,8 @@ class WifiDirectTransport @Inject constructor(
                     }
                 }
             }
-        }
+            }
+        }.onFailure { _error.value = it.message ?: "Wi-Fi Direct connection details are unavailable." }
     }
 
     private fun startAccepting() {
@@ -395,10 +405,12 @@ class WifiDirectTransport @Inject constructor(
                     if (type != MESSAGE_FRAME_TYPE) throw IOException("Unexpected Wi-Fi Direct application frame type.")
                     _incomingMessages.emit(payload)
                 }
-            } catch (failure: IOException) {
-                // readFrame closes malformed or disconnected links; reject an unexpected frame type too.
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                // Framework/socket failures must never escape the transport reader coroutine.
                 if (_linkReady.value) {
-                    _error.value = failure.message ?: "The peer sent an invalid Wi-Fi Direct frame."
+                    _error.value = failure.message ?: "The peer connection was interrupted."
                     closeLink()
                     if (!closed.get() && _connected.value && _groupInfo.value?.isGroupOwner == false) {
                         executor.execute {
@@ -407,6 +419,8 @@ class WifiDirectTransport @Inject constructor(
                                 if (!closed.get() && _connected.value && !_linkReady.value) requestConnectionInfo()
                             } catch (_: InterruptedException) {
                                 Thread.currentThread().interrupt()
+                            } catch (_: Throwable) {
+                                // Transport is already shutting down.
                             }
                         }
                     }
