@@ -77,10 +77,8 @@ class ShareViewModel @Inject constructor(
     fun discoverForScannedSession() {
         viewModelScope.launch {
             if (sessionWasAuthenticated.get()) return@launch
-            if (wifiDirect.connected.value) {
-                wifiDirect.removeGroup()
-                delay(750L)
-            }
+            if (wifiDirect.connected.value) wifiDirect.removeGroup()
+            delay(500L)
             discoverWifiDirect()
         }
     }
