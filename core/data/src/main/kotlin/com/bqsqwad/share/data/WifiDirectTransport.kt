@@ -208,7 +208,7 @@ class WifiDirectTransport @Inject constructor(
 
     fun stopDiscovery() {
         if (!closed.get()) runCatching {
-            p2pManager().stopPeerDiscovery(p2pChannel(), listener("Could not stop discovery."))
+            p2pManager().stopPeerDiscovery(p2pChannel(), quietListener())
         }
     }
 
