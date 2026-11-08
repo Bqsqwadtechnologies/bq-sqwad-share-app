@@ -493,6 +493,11 @@ class WifiDirectTransport @Inject constructor(
         override fun onFailure(reason: Int) { _error.value = "$message (code $reason)" }
     }
 
+    private fun quietListener() = object : WifiP2pManager.ActionListener {
+        override fun onSuccess() = Unit
+        override fun onFailure(reason: Int) = Unit
+    }
+
     private fun requestPeers() {
         if (!hasWifiPermission() || closed.get()) return
         runCatching {
