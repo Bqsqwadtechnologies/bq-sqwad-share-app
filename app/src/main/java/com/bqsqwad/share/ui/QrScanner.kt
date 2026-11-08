@@ -104,10 +104,10 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
         active.set(true)
         onDispose {
             active.set(false)
-            cameraProvider?.unbindAll()
+            runCatching { cameraProvider?.unbindAll() }
             cameraProvider = null
-            executor.shutdownNow()
-            scanner.close()
+            runCatching { executor.shutdownNow() }
+            runCatching { scanner.close() }
         }
     }
 
