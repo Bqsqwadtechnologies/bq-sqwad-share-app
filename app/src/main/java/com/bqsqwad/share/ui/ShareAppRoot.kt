@@ -378,8 +378,10 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
                                 val failure = vm.joinFromQr(payload)
                                 if (failure == null) {
-                                    if (!nav.popBackStack("receive", inclusive = false)) {
-                                        nav.navigate("receive") {
+                                    val previousRoute = nav.previousBackStackEntry?.destination?.route
+                                    val returnRoute = if (previousRoute == "send") "send" else "receive"
+                                    if (!nav.popBackStack(returnRoute, inclusive = false)) {
+                                        nav.navigate(returnRoute) {
                                             popUpTo("scan") { inclusive = true }
                                             launchSingleTop = true
                                         }
