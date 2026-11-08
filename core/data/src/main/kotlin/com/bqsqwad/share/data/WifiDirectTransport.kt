@@ -353,6 +353,7 @@ class WifiDirectTransport @Inject constructor(
         }
         val ready = group ?: throw IllegalStateException("Wi-Fi Direct started, but its group information is unavailable.")
         requestConnectionInfo()
+        acquireWifiLock()
         val networkName = if (Build.VERSION.SDK_INT >= 29) ready.networkName else "DIRECT-BQ-LEGACY"
         val networkPassphrase = if (Build.VERSION.SDK_INT >= 29) ready.passphrase else "LegacyPass123"
         HostCredentials(
@@ -532,7 +533,7 @@ class WifiDirectTransport @Inject constructor(
                                 link.tcpNoDelay = true
                                 link.keepAlive = true
                                 link.soTimeout = SOCKET_TIMEOUT_MS
-                                val dataLink = Link(link, DataInputStream(BufferedInputStream(link.getInputStream())), DataOutputStream(BufferedOutputStream(link.getOutputStream())))
+                                val dataLink = Link(link, DataInputStream(BufferedInputStream(link.getInputStream(), 256 * 1024)), DataOutputStream(BufferedOutputStream(link.getOutputStream(), 256 * 1024)))
                                 synchronized(lock) {
                                     if (closed.get() || _groupInfo.value?.groupFormed != true) {
                                         dataLink.close()
@@ -569,6 +570,7 @@ class WifiDirectTransport @Inject constructor(
                     if (closed.get()) return@execute
                     val listener = ServerSocket().apply {
                         reuseAddress = true
+                        receiveBufferSize = 512 * 1024
                         bind(InetSocketAddress(PORT))
                     }
                     synchronized(lock) {
@@ -583,6 +585,8 @@ class WifiDirectTransport @Inject constructor(
                             tcpNoDelay = true
                             keepAlive = true
                             soTimeout = SOCKET_TIMEOUT_MS
+                            sendBufferSize = 512 * 1024
+                            receiveBufferSize = 512 * 1024
                         }
                         // Wi-Fi Direct currently exposes one active peer link. Do not let
                         // a second socket silently replace an in-use transfer connection.
@@ -606,8 +610,8 @@ class WifiDirectTransport @Inject constructor(
 
     private fun adopt(socket: Socket) {
         try {
-            val link = Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
-                DataOutputStream(BufferedOutputStream(socket.getOutputStream())))
+            val link = Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream(), 256 * 1024)),
+                DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 256 * 1024)))
             synchronized(lock) {
                 if (closed.get() || _groupInfo.value?.groupFormed != true ||
                     activeLink?.socket?.let { it.isConnected && !it.isClosed } == true
@@ -638,6 +642,8 @@ class WifiDirectTransport @Inject constructor(
             socket.tcpNoDelay = true
             socket.keepAlive = true
             socket.soTimeout = SOCKET_TIMEOUT_MS
+            socket.sendBufferSize = 512 * 1024
+            socket.receiveBufferSize = 512 * 1024
             Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
                 DataOutputStream(BufferedOutputStream(socket.getOutputStream()))).also {
                 synchronized(lock) {
