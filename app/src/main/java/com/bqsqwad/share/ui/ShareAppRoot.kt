@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -207,6 +208,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             AgeGate { vm.confirmAge() }
         } else {
             val nav = rememberNavController()
+            OneTimePermissionRequest()
             val adFree = settings.adFreeUntil > System.currentTimeMillis()
             val backStackEntry by nav.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
@@ -371,35 +373,22 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 FilesBrowser(nav, vm)
                             }
                         }
-                        composable("send") { Send(nav, vm) }
+                        composable("send") { ConnectPanel(nav, vm, "Send files", autoSendOnConnect = true) }
                         composable("scan") {
-                            // Keep the existing Receive session alive while the scanner is on top.
-                            // Leaving the scanner for any other page ends that receive session.
-                            DisposableEffect(nav) {
-                                onDispose {
-                                    if (nav.currentBackStackEntry?.destination?.route != "receive") {
-                                        vm.stopReceiveSession()
-                                    }
-                                }
-                            }
                             QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
-                                val accepted = runCatching { vm.setScannedReceiveCode(payload) }.getOrDefault(false)
-                                if (accepted) {
-                                    // Switch from the receiver's temporary group to peer discovery for the
-                                    // sender identified by this QR, then return to the existing Receive page.
-                                    vm.discoverForScannedSession()
+                                val failure = vm.joinFromQr(payload)
+                                if (failure == null) {
                                     if (!nav.popBackStack("receive", inclusive = false)) {
                                         nav.navigate("receive") {
                                             popUpTo("scan") { inclusive = true }
                                             launchSingleTop = true
                                         }
                                     }
-                                } else {
-                                    Toast.makeText(activity, "This is not a valid or current BQ Sqwad Share QR code.", Toast.LENGTH_LONG).show()
                                 }
+                                failure
                             }
                         }
-                        composable("receive") { Receive(nav, vm) }
+                        composable("receive") { ConnectPanel(nav, vm, "Receive files", autoSendOnConnect = false) }
                         composable("bluetooth") { BluetoothTransferScreen(vm) }
                         composable("contacts") { ContactTransferScreen(nav, vm) }
                         composable("picker") { Picker(nav, vm, ads, adFree) }
@@ -683,11 +672,12 @@ private fun BrandHeader() {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adFree: Boolean, onMenu: () -> Unit) {
-    val pageLabels = listOf("Apps", "Music", "Photos", "Files", "Videos", "Sent", "Received", "Storage")
+    val pageLabels = listOf("Apps", "Music", "Photos", "Contacts", "Files", "Videos", "Sent", "Received", "Storage")
     val pageIcons = listOf(
         Icons.Filled.Apps,
         Icons.Filled.MusicNote,
         Icons.Filled.PhotoLibrary,
+        Icons.Filled.Contacts,
         Icons.Filled.FolderOpen,
         Icons.Filled.VideoLibrary,
         Icons.Filled.Send,
@@ -757,7 +747,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                         modifier = Modifier.size(20.dp),
                         tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val transferCount = when (index) { 5 -> outgoingCount; 6 -> incomingCount; else -> 0 }
+                    val transferCount = when (index) { 6 -> outgoingCount; 7 -> incomingCount; else -> 0 }
                     if (transferCount > 0) {
                         Text(transferCount.toString(), style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.error))
                     }
@@ -900,10 +890,11 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 }
                 1 -> MediaLibraryScreen(initialKind = "music", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
                 2 -> MediaLibraryScreen(initialKind = "photos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
-                3 -> FilesBrowser(nav, vm, initialTab = "files", showCategoryTabs = false, showSearch = false)
-                4 -> MediaLibraryScreen(initialKind = "videos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
-                5 -> FilesBrowser(nav, vm, initialTab = "sent", showCategoryTabs = false, showSearch = false)
-                6 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false)
+                3 -> ContactTransferScreen(nav, vm)
+                4 -> FilesBrowser(nav, vm, initialTab = "files", showCategoryTabs = false, showSearch = false)
+                5 -> MediaLibraryScreen(initialKind = "videos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
+                6 -> FilesBrowser(nav, vm, initialTab = "sent", showCategoryTabs = false, showSearch = false)
+                7 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false)
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
             }
             }
