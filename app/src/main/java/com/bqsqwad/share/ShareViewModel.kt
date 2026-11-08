@@ -149,6 +149,7 @@ class ShareViewModel @Inject constructor(
     private val chatMagic = "BQCH".toByteArray(Charsets.US_ASCII)
     private val wifiPeerId = "wifi-direct-peer"
     private val secureWifiCipher = java.util.concurrent.atomic.AtomicReference<SecureSessionCipher?>(null)
+    @Volatile private var pairingTimeoutJob: Job? = null
     private val wifiIncomingFrames = MutableSharedFlow<ByteArray>(extraBufferCapacity = 128)
     private val wifiSendMutex = Mutex()
     val connectedPeerIds = MutableStateFlow<Set<String>>(emptySet())
@@ -180,6 +181,8 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             wifiDirect.linkReady.collect { ready ->
                 if (!ready) {
+                    pairingTimeoutJob?.cancel()
+                    pairingTimeoutJob = null
                     val wasAuthenticated = sessionWasAuthenticated.get() || chatSessionReady.value
                     connectedPeerIds.value = emptySet()
                     chatReadyEndpoints.value = emptySet()
@@ -191,6 +194,13 @@ class ShareViewModel @Inject constructor(
                 } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
                     ensureWifiCipher()
                     sendChatHello(wifiPeerId)
+                    pairingTimeoutJob?.cancel()
+                    pairingTimeoutJob = viewModelScope.launch {
+                        delay(15_000L)
+                        if (!chatSessionReady.value && wifiDirect.linkReady.value) {
+                            rejectUnpairedPeer("The selected phone did not authenticate this QR session. Choose another device or scan again.")
+                        }
+                    }
                 }
             }
         }
@@ -512,6 +522,8 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun invalidateWifiSession(message: String) {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         sessionCode = ""
         scannedReceiveCode.value = ""
         receiveExpiresAt.value = 0L
@@ -539,6 +551,8 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun rejectUnpairedPeer(message: String) {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         if (sessionWasAuthenticated.get()) {
             invalidateWifiSession("The authenticated peer changed. Generate a new QR code before connecting another device.")
             return
@@ -572,6 +586,8 @@ class ShareViewModel @Inject constructor(
         }
         chatSessionReady.value = true
         sessionWasAuthenticated.set(true)
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         chatReadyEndpoints.value = setOf(wifiPeerId)
         connectedPeerIds.value = setOf(wifiPeerId)
         return true
