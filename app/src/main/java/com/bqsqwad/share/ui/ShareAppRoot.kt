@@ -478,7 +478,7 @@ private fun WifiConnectionControls() {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Location services", style = MaterialTheme.typography.titleSmall)
-                        Text(if (locationEnabled) "On · required by older Android nearby scanning" else "Off · older Android needs this for nearby scanning", style = MaterialTheme.typography.bodySmall)
+                        Text(if (locationEnabled) "On · required for Wi-Fi Direct discovery on older Android" else "Off · older Android needs this for Wi-Fi Direct discovery", style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = locationEnabled,
@@ -490,7 +490,7 @@ private fun WifiConnectionControls() {
                 }
             }
             Text(
-                "Android controls these switches. BQ Sqwad Share uses Nearby Connections for discovery and prefers Wi-Fi for larger transfers; Bluetooth may still be used by Android for nearby discovery.",
+                "Android controls these switches. BQ Sqwad Share uses native Wi-Fi Direct for local device discovery and encrypted file transfers.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1207,7 +1207,7 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     itemsIndexed(vm.installedApps(), key = { _, it -> it.second }) { index, app ->
                         Text("${app.first}\n${app.second}", modifier = Modifier.padding(vertical = 8.dp).clickable {
-                            vm.record(app.first + ".apk", "application/vnd.android.package-archive", 0, "SEND", "nearby", null)
+                            vm.record(app.first + ".apk", "application/vnd.android.package-archive", 0, "SEND", "Wi-Fi Direct device", null)
                         })
                     }
                 }
@@ -1232,7 +1232,7 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
             if (picked.value.isNotEmpty()) vm.queueFiles(picked.value)
             val endpointId = connected.firstOrNull()
             if (endpointId == null) {
-                Toast.makeText(ctx, "Connect to a nearby device first, then send the selected files.", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "Connect to the other phone over Wi-Fi Direct first, then send the selected files.", Toast.LENGTH_LONG).show()
             } else if (queued.isNotEmpty() || queuedLocal.isNotEmpty() || picked.value.isNotEmpty()) {
                 vm.sendQueuedFiles(endpointId)
                 
@@ -1290,7 +1290,7 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Transfer activity", style = MaterialTheme.typography.titleMedium)
                         Text("$activeCount transferring · $queuedCount queued · $waitingCount waiting to retry")
-                        Text("Multiple files are sent in parallel in small batches to keep the connection responsive.", style = MaterialTheme.typography.bodySmall)
+                        Text("Files are queued and sent one at a time to keep the direct connection reliable.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1470,7 +1470,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Transfer", style = MaterialTheme.typography.titleMedium)
-                    Text("Nearby sharing and connected-device transfers")
+                    Text("Wi-Fi Direct file sharing and connected-device transfers")
                     SwitchRow(stringResource(R.string.haptics), s.haptics) { vm.haptics(it) }
                 }
             }
@@ -1658,7 +1658,7 @@ private fun Clone(nav: NavHostController) {
         Text(stringResource(R.string.clone), style = MaterialTheme.typography.titleLarge)
         Text("Move selected photos, videos, music, documents, folders and APK installers to another nearby Android phone.")
         Text("This is a file migration tool, not a full phone backup. Android does not allow this app to copy another app's private data, account credentials or system settings.")
-        Text("Choose the items first, then connect to the receiving phone. Transfers remain local and require both devices to be nearby.")
+        Text("Choose the items first, then connect to the other phone. Transfers remain local over Wi-Fi Direct.")
         Button(onClick = { nav.navigate("clone-app-picker") }, modifier = Modifier.fillMaxWidth()) {
             Text("Choose apps")
         }
@@ -1912,7 +1912,7 @@ private fun Chat(vm: ShareViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(stringResource(R.string.chat), style = MaterialTheme.typography.titleLarge)
-        Text(if (connected.isEmpty()) stringResource(R.string.not_found) else "${connected.size} nearby device(s) connected.")
+        Text(if (connected.isEmpty()) stringResource(R.string.not_found) else "${connected.size} Wi-Fi Direct device(s) connected.")
         Text(
             if (chatReady.isEmpty()) {
                 "Scan the receiver's QR code before connecting to establish the encrypted chat session. Entering only the six-digit code is enough for file transfer, but not chat."
@@ -1958,7 +1958,7 @@ private fun More() {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("About BQ Sqwad Share", style = MaterialTheme.typography.titleLarge)
-                Text("Share photos, videos, music, documents and folders with nearby devices.")
+                Text("Share photos, videos, music, documents and folders directly over Wi-Fi Direct.")
                 Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
             }
         }
