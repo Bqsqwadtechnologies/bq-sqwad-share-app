@@ -1,11 +1,14 @@
 package com.bqsqwad.share.ui
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -89,6 +92,14 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     var playbackSpeed by remember { mutableStateOf(1f) }
 
     fun hasMediaPermission(): Boolean = MediaPermissions.hasMedia(context, kind)
+
+    val deleteSelectedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val deletedKeys = selectedMediaKeys.toSet()
+            media = media.filterNot { it.key in deletedKeys }
+            selectedMediaKeys.clear()
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -371,6 +382,24 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                         }
                     }, enabled = vm != null && nav != null) { Text("Send") }
                     TextButton(onClick = { nav?.navigate("receive") }, enabled = nav != null) { Text("Receive") }
+                    TextButton(onClick = {
+                        val chosen = visibleMedia.filter { it.key in selectedMediaKeys }
+                        if (chosen.isNotEmpty()) {
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 30) {
+                                    val request = MediaStore.createDeleteRequest(context.contentResolver, chosen.map { it.uri })
+                                    deleteSelectedLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                } else {
+                                    chosen.forEach { context.contentResolver.delete(it.uri, null, null) }
+                                    val deletedKeys = selectedMediaKeys.toSet()
+                                    media = media.filterNot { it.key in deletedKeys }
+                                    selectedMediaKeys.clear()
+                                }
+                            }.onFailure {
+                                android.widget.Toast.makeText(context, "Android could not approve deleting these items.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }) { Text("Delete") }
                     TextButton(onClick = { selectedMediaKeys.clear() }) { Text("Cancel") }
                 }
                 TextButton(onClick = {
