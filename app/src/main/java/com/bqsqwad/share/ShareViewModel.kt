@@ -76,6 +76,7 @@ class ShareViewModel @Inject constructor(
 
     fun discoverForScannedSession() {
         viewModelScope.launch {
+            if (sessionWasAuthenticated.get()) return@launch
             if (wifiDirect.connected.value) {
                 wifiDirect.removeGroup()
                 delay(750L)
@@ -142,6 +143,7 @@ class ShareViewModel @Inject constructor(
     val verification: String get() = SessionCrypto.fingerprint(sessionKey)
     val keyText: String get() = SessionCrypto.keyToString(sessionKey)
     val chatSessionReady = MutableStateFlow(false)
+    private val sessionWasAuthenticated = java.util.concurrent.atomic.AtomicBoolean(false)
     val chatReadyEndpoints = MutableStateFlow<Set<String>>(emptySet())
     val chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val chatMagic = "BQCH".toByteArray(Charsets.US_ASCII)
@@ -523,6 +525,10 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun rejectUnpairedPeer(message: String) {
+        if (sessionWasAuthenticated.get()) {
+            invalidateWifiSession("The authenticated peer changed. Generate a new QR code before connecting another device.")
+            return
+        }
         incomingTransferMessage.value = message
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
@@ -551,6 +557,7 @@ class ShareViewModel @Inject constructor(
             return true
         }
         chatSessionReady.value = true
+        sessionWasAuthenticated.set(true)
         chatReadyEndpoints.value = setOf(wifiPeerId)
         connectedPeerIds.value = setOf(wifiPeerId)
         return true
