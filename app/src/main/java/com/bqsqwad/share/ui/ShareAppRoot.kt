@@ -1502,15 +1502,6 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("This device", style = MaterialTheme.typography.titleMedium)
-                    Text(android.os.Build.MODEL)
-                    Text("Android ${android.os.Build.VERSION.RELEASE}")
-                }
-            }
-        }
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Transfer", style = MaterialTheme.typography.titleMedium)
                     Text("Nearby sharing and connected-device transfers")
                     SwitchRow(stringResource(R.string.haptics), s.haptics) { vm.haptics(it) }
