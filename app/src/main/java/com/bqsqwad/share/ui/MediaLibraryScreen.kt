@@ -35,8 +35,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Card
@@ -402,8 +408,8 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                             vm.queueFiles(chosen.map { it.uri }, autoSend = true)
                             nav.navigate("send")
                         }
-                    }, enabled = vm != null && nav != null) { Text("Send") }
-                    TextButton(onClick = { nav?.navigate("receive") }, enabled = nav != null) { Text("Receive") }
+                    }, enabled = vm != null && nav != null) { androidx.compose.material3.Icon(Icons.Filled.Send, contentDescription = "Send") }
+                    IconButton(onClick = { nav?.navigate("receive") }, enabled = nav != null) { androidx.compose.material3.Icon(Icons.Filled.Download, contentDescription = "Receive") }
                     TextButton(onClick = {
                         val chosen = visibleMedia.filter { it.key in selectedMediaKeys }
                         if (chosen.isNotEmpty()) {
@@ -421,8 +427,8 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                                 android.widget.Toast.makeText(context, "Android could not approve deleting these items.", android.widget.Toast.LENGTH_LONG).show()
                             }
                         }
-                    }) { Text("Delete") }
-                    TextButton(onClick = { selectedMediaKeys.clear() }) { Text("Cancel") }
+                    }) { androidx.compose.material3.Icon(Icons.Filled.Delete, contentDescription = "Delete selected media") }
+                    IconButton(onClick = { selectedMediaKeys.clear() }) { androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
                 }
                 TextButton(onClick = {
                     if (selectedMediaKeys.size == visibleMedia.size) selectedMediaKeys.clear()
@@ -434,18 +440,31 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                     itemsIndexed(visibleMedia.chunked(3), key = { _, row -> row.first().key }) { _, row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { photo ->
-                                AsyncImage(
-    model = photo.uri,
-    contentDescription = photo.name,
-    modifier = Modifier.weight(1f).height(if (compact) 142.dp else 156.dp).combinedClickable(
-        onClick = {
-            if (selectedMediaKeys.isNotEmpty()) {
-                if (photo.key in selectedMediaKeys) selectedMediaKeys.remove(photo.key) else selectedMediaKeys.add(photo.key)
-            } else selectedPhoto = photo
-        },
-        onLongClick = { if (photo.key !in selectedMediaKeys) selectedMediaKeys.add(photo.key) },
-    ),
-)
+                                val photoSelected = photo.key in selectedMediaKeys
+                                Box(
+                                    Modifier.weight(1f).height(if (compact) 142.dp else 156.dp).combinedClickable(
+                                        onClick = {
+                                            if (selectedMediaKeys.isNotEmpty()) {
+                                                if (photoSelected) selectedMediaKeys.remove(photo.key) else selectedMediaKeys.add(photo.key)
+                                            } else selectedPhoto = photo
+                                        },
+                                        onLongClick = { if (!photoSelected) selectedMediaKeys.add(photo.key) },
+                                    ),
+                                ) {
+                                    AsyncImage(
+                                        model = photo.uri,
+                                        contentDescription = photo.name,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    if (photoSelected) {
+                                        androidx.compose.material3.Icon(
+                                            Icons.Filled.CheckCircle,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp),
+                                        )
+                                    }
+                                }
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -487,7 +506,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                                         modifier = Modifier.size(24.dp),
                                     )
                                 } else {
-                                    TextButton(onClick = { shareMedia(item) }) { Text("Share") }
+                                    IconButton(onClick = { shareMedia(item) }) { androidx.compose.material3.Icon(Icons.Filled.Share, contentDescription = "Share media") }
                                 }
                             }
                         }
@@ -502,8 +521,8 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                 Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center) {
                     AsyncImage(model = photo.uri, contentDescription = photo.name, modifier = Modifier.fillMaxWidth().weight(1f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { shareMedia(photo) }, modifier = Modifier.weight(1f)) { Text("Share") }
-                        OutlinedButton(onClick = { selectedPhoto = null }, modifier = Modifier.weight(1f)) { Text("Close") }
+                        IconButton(onClick = { shareMedia(photo) }) { androidx.compose.material3.Icon(Icons.Filled.Share, contentDescription = "Share photo") }
+                        IconButton(onClick = { selectedPhoto = null }) { androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Close photo preview") }
                     }
                 }
             }
