@@ -1310,7 +1310,7 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(item.displayName, style = MaterialTheme.typography.titleSmall)
                         Text("${item.status} · ${MediaRepository.formatBytes(item.bytesDone)} / ${MediaRepository.formatBytes(item.bytes)}")
-                        Text("Device: ${item.peerName}", style = MaterialTheme.typography.bodySmall)
+                        Text("Device: ${if (item.peerName == "wifi-direct-peer") "Wi-Fi Direct device" else item.peerName}", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { vm.toggleFavorite(item) }) { Text(stringResource(R.string.favorites)) }
                             if (item.direction.equals("SEND", true) &&
