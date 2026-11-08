@@ -146,12 +146,22 @@ class WifiDirectTransport @Inject constructor(
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
         }
         val broadcast = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
                 try {
                     when (intent?.action) {
                     WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> requestPeers()
+                    WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> {
+                        val device = if (Build.VERSION.SDK_INT >= 33) {
+                            intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE, WifiP2pDevice::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            intent.getParcelableExtra<WifiP2pDevice>(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE)
+                        }
+                        device?.deviceAddress?.takeIf { it.isNotBlank() }?.let { thisDeviceAddress = it }
+                    }
                     WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
                         val network = if (Build.VERSION.SDK_INT >= 33) {
                             intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO, NetworkInfo::class.java)
@@ -571,7 +581,7 @@ class WifiDirectTransport @Inject constructor(
                             adopt(socket)
                         }
                     }
-                } catch (failure: IOException) {
+                } catch (failure: Exception) {
                     if (!closed.get()) _error.value = failure.message ?: "Wi-Fi Direct listener stopped."
                 } finally {
                     serverStarting.set(false)
@@ -597,7 +607,7 @@ class WifiDirectTransport @Inject constructor(
             _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
             _error.value = null
             startMessageReader()
-        } catch (failure: IOException) {
+        } catch (failure: Exception) {
             runCatching { socket.close() }
             _error.value = failure.message ?: "Could not open the peer connection."
         }
