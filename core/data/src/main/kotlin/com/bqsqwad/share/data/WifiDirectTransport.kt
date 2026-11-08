@@ -193,13 +193,13 @@ class WifiDirectTransport @Inject constructor(
     fun removeGroup() {
         if (closed.get()) return
         runCatching { manager.removeGroup(channel, listener("Could not close the Wi-Fi Direct group.")) }
+        _connected.value = false
+        _groupInfo.value = null
+        _connectionStage.value = ConnectionStage.IDLE
         closeLink()
         closeServer()
         _linkReady.value = false
         clientConnectPending.set(false)
-        _connected.value = false
-        _groupInfo.value = null
-        _connectionStage.value = ConnectionStage.IDLE
     }
 
     private fun listener(message: String) = object : WifiP2pManager.ActionListener {
