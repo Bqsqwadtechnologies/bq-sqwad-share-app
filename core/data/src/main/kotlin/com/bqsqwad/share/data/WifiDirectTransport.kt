@@ -152,6 +152,7 @@ class WifiDirectTransport @Inject constructor(
                             WifiP2pManager.WIFI_P2P_STATE_ENABLED
                         _error.value = if (enabled) null else "Enable Wi-Fi to use nearby device transfer."
                     }
+                    }
                 } catch (failure: Throwable) {
                     _error.value = failure.message ?: "A Wi-Fi Direct system event could not be processed."
                 }
