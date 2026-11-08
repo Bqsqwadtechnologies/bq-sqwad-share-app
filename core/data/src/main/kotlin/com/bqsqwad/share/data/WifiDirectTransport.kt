@@ -21,6 +21,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -49,6 +51,8 @@ class WifiDirectTransport @Inject constructor(
 ) : Closeable {
     data class Peer(val address: String, val name: String, val status: Int)
 
+    enum class ConnectionStage { IDLE, DISCOVERING, CONNECTING, GROUP_CONNECTED, DATA_CHANNEL_READY }
+
     data class Link(
         val socket: Socket,
         val input: DataInputStream,
@@ -63,6 +67,7 @@ class WifiDirectTransport @Inject constructor(
     private val closed = AtomicBoolean(false)
     private val receiverRegistered = AtomicBoolean(false)
     private val lock = Any()
+    private val readMutex = Mutex()
 
     private val _peers = MutableStateFlow<List<Peer>>(emptyList())
     val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
@@ -70,6 +75,8 @@ class WifiDirectTransport @Inject constructor(
     val groupInfo: StateFlow<WifiP2pInfo?> = _groupInfo.asStateFlow()
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
+    private val _connectionStage = MutableStateFlow(ConnectionStage.IDLE)
+    val connectionStage: StateFlow<ConnectionStage> = _connectionStage.asStateFlow()
     private val _linkReady = MutableStateFlow(false)
     val linkReady: StateFlow<Boolean> = _linkReady.asStateFlow()
     private val clientConnectPending = AtomicBoolean(false)
@@ -113,6 +120,7 @@ class WifiDirectTransport @Inject constructor(
                             intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO)
                         }
                         if (network?.isConnected == true) requestConnectionInfo() else {
+                            _connectionStage.value = ConnectionStage.IDLE
                             _connected.value = false
                             _groupInfo.value = null
                             _linkReady.value = false
@@ -141,6 +149,7 @@ class WifiDirectTransport @Inject constructor(
         checkAvailable()
         register()
         _error.value = null
+        _connectionStage.value = ConnectionStage.DISCOVERING
         manager.discoverPeers(channel, listener("Wi-Fi Direct discovery could not start."))
     }
 
@@ -156,6 +165,7 @@ class WifiDirectTransport @Inject constructor(
             "The selected device address is invalid."
         }
         register()
+        _connectionStage.value = ConnectionStage.CONNECTING
         manager.connect(channel, WifiP2pConfig().apply { this.deviceAddress = deviceAddress },
             listener("Could not request the Wi-Fi Direct connection."))
     }
@@ -163,6 +173,7 @@ class WifiDirectTransport @Inject constructor(
     fun createGroup() {
         checkAvailable()
         register()
+        _connectionStage.value = ConnectionStage.CONNECTING
         manager.createGroup(channel, listener("Could not create a Wi-Fi Direct group."))
     }
 
@@ -175,6 +186,7 @@ class WifiDirectTransport @Inject constructor(
         clientConnectPending.set(false)
         _connected.value = false
         _groupInfo.value = null
+        _connectionStage.value = ConnectionStage.IDLE
     }
 
     private fun listener(message: String) = object : WifiP2pManager.ActionListener {
@@ -196,6 +208,7 @@ class WifiDirectTransport @Inject constructor(
         manager.requestConnectionInfo(channel) { info ->
             _groupInfo.value = info
             _connected.value = info.groupFormed
+            _connectionStage.value = if (info.groupFormed) ConnectionStage.GROUP_CONNECTED else ConnectionStage.CONNECTING
             if (info.groupFormed && info.isGroupOwner) {
                 startAccepting()
             } else if (info.groupFormed && clientConnectPending.compareAndSet(false, true)) {
@@ -212,8 +225,16 @@ class WifiDirectTransport @Inject constructor(
                                 link.keepAlive = true
                                 link.soTimeout = SOCKET_TIMEOUT_MS
                                 val dataLink = Link(link, DataInputStream(BufferedInputStream(link.getInputStream())), DataOutputStream(BufferedOutputStream(link.getOutputStream())))
-                                synchronized(lock) { activeLink?.close(); activeLink = dataLink }
+                                synchronized(lock) {
+                                    if (closed.get() || _groupInfo.value?.groupFormed != true) {
+                                        dataLink.close()
+                                        return@execute
+                                    }
+                                    activeLink?.close()
+                                    activeLink = dataLink
+                                }
                                 _linkReady.value = true
+                                _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
                                 _error.value = null
                                 return@execute
                             } catch (e: Exception) {
@@ -277,8 +298,17 @@ class WifiDirectTransport @Inject constructor(
         try {
             val link = Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
                 DataOutputStream(BufferedOutputStream(socket.getOutputStream())))
-            synchronized(lock) { activeLink?.close(); activeLink = link }
+            synchronized(lock) {
+                if (closed.get() || _groupInfo.value?.groupFormed != true ||
+                    activeLink?.socket?.let { it.isConnected && !it.isClosed } == true
+                ) {
+                    link.close()
+                    return
+                }
+                activeLink = link
+            }
             _linkReady.value = true
+            _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
             _error.value = null
         } catch (failure: IOException) {
             runCatching { socket.close() }
@@ -299,8 +329,16 @@ class WifiDirectTransport @Inject constructor(
             socket.soTimeout = SOCKET_TIMEOUT_MS
             Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
                 DataOutputStream(BufferedOutputStream(socket.getOutputStream()))).also {
-                synchronized(lock) { activeLink?.close(); activeLink = it }
+                synchronized(lock) {
+                    if (closed.get() || _groupInfo.value?.groupFormed != true) {
+                        it.close()
+                        throw IOException("Wi-Fi Direct group disconnected while opening the data channel.")
+                    }
+                    activeLink?.close()
+                    activeLink = it
+                }
                 _linkReady.value = true
+                _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
             }
         } catch (failure: Exception) {
             runCatching { socket.close() }
@@ -322,17 +360,25 @@ class WifiDirectTransport @Inject constructor(
     }
 
     suspend fun readFrame(): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
-        val link = currentLink() ?: throw IOException("No Wi-Fi Direct data channel is connected.")
-        val size = try { link.input.readInt() } catch (e: EOFException) {
-            closeLink()
-            throw e
+        readMutex.withLock {
+            val link = currentLink() ?: throw IOException("No Wi-Fi Direct data channel is connected.")
+            try {
+                val size = link.input.readInt()
+                if (size !in 1..(MAX_FRAME_BYTES + 1)) throw IOException("Peer sent an invalid frame length.")
+                val type = link.input.readUnsignedByte()
+                ByteArray(size - 1).also { link.input.readFully(it) }.let { type to it }
+            } catch (failure: IOException) {
+                synchronized(lock) {
+                    if (activeLink === link) {
+                        runCatching { link.close() }
+                        activeLink = null
+                        _linkReady.value = false
+                        _connectionStage.value = if (_connected.value) ConnectionStage.GROUP_CONNECTED else ConnectionStage.IDLE
+                    }
+                }
+                throw failure
+            }
         }
-        if (size !in 1..(MAX_FRAME_BYTES + 1)) {
-            closeLink()
-            throw IOException("Peer sent an invalid frame length.")
-        }
-        val type = link.input.readUnsignedByte()
-        ByteArray(size - 1).also { link.input.readFully(it) }.let { type to it }
     }
 
     fun currentLink(): Link? = activeLink?.takeIf { it.socket.isConnected && !it.socket.isClosed }
@@ -340,6 +386,7 @@ class WifiDirectTransport @Inject constructor(
     fun closeLink() {
         synchronized(lock) { runCatching { activeLink?.close() }; activeLink = null }
         _linkReady.value = false
+        _connectionStage.value = if (_connected.value) ConnectionStage.GROUP_CONNECTED else ConnectionStage.IDLE
     }
 
     private fun closeServer() {
@@ -357,6 +404,7 @@ class WifiDirectTransport @Inject constructor(
         runCatching { receiver?.let(context::unregisterReceiver) }
         receiver = null
         receiverRegistered.set(false)
+        _connectionStage.value = ConnectionStage.IDLE
         executor.shutdownNow()
     }
 
