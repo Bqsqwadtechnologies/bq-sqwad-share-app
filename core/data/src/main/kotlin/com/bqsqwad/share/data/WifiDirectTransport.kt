@@ -531,12 +531,12 @@ class WifiDirectTransport @Inject constructor(
                 executor.execute {
                     try {
                         var failure: Exception? = null
-                        repeat(8) {
-                            if (_linkReady.value || closed.get()) return@execute
+                        repeat(30) {
+                            if (_linkReady.value || closed.get() || _groupInfo.value?.groupFormed != true) return@execute
                             try {
                                 val link = Socket()
                                 val owner = info.groupOwnerAddress ?: throw IOException("Group owner address is unavailable.")
-                                link.connect(InetSocketAddress(owner, PORT), CONNECT_TIMEOUT_MS)
+                                link.connect(InetSocketAddress(owner, PORT), 2_000)
                                 link.tcpNoDelay = true
                                 link.keepAlive = true
                                 link.soTimeout = SOCKET_TIMEOUT_MS
@@ -559,7 +559,7 @@ class WifiDirectTransport @Inject constructor(
                                 return@execute
                             } catch (e: Exception) {
                                 failure = e
-                                Thread.sleep(500)
+                                Thread.sleep(200L)
                             }
                         }
                         _error.value = failure?.message ?: "Could not establish the Wi-Fi Direct data channel."
