@@ -146,7 +146,6 @@ class ShareViewModel @Inject constructor(
     private val maxConcurrentPayloads = 1
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val incomingTransferEndpoints = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
     private val resumableReceiver by lazy { ResumableFileReceiver(File(context.filesDir, "resumable-incoming")) }
 
@@ -689,7 +688,7 @@ class ShareViewModel @Inject constructor(
             RandomAccessFile(source, "r").use { input ->
                 while (offset < source.length()) {
                     if (endpointId !in connectedPeerIds.value) throw IllegalStateException("Device disconnected.")
-                    val count = minOf(NEARBY_BYTES_CHUNK_SIZE.toLong(), source.length() - offset).toInt()
+                    val count = minOf(WIFI_DIRECT_CHUNK_SIZE.toLong(), source.length() - offset).toInt()
                     val bytes = ByteArray(count)
                     input.seek(offset)
                     input.readFully(bytes)
@@ -799,7 +798,6 @@ class ShareViewModel @Inject constructor(
                     }
                     incomingTransferMimes[offer.transferId] = offer.mime
                     incomingTransferCount.value = incomingTransferMimes.size
-                    incomingTransferEndpoints[offer.transferId] = endpointId
                     val offset = try {
                         withContext(Dispatchers.IO) {
                             resumableReceiver.begin(ResumableFileReceiver.Offer(
@@ -814,7 +812,6 @@ class ShareViewModel @Inject constructor(
                     } catch (failure: Exception) {
                         incomingTransferMimes.remove(offer.transferId)
                         incomingTransferCount.value = incomingTransferMimes.size
-                        incomingTransferEndpoints.remove(offer.transferId)
                         incomingTransferMessage.value = failure.message?.take(120) ?: "Could not prepare the receive file."
                         sendWifiDirectBytesAsync(TransferProtocol.frame(
                             TransferProtocol.TYPE_CANCEL,
@@ -860,7 +857,6 @@ class ShareViewModel @Inject constructor(
                         ))
                         incomingTransferMimes.remove(transferId)
                         incomingTransferCount.value = incomingTransferMimes.size
-                        incomingTransferEndpoints.remove(transferId)
                         updateTransferServiceIfIdle()
                     } finally {
                         withContext(Dispatchers.IO) { completed.delete() }
@@ -872,7 +868,6 @@ class ShareViewModel @Inject constructor(
                     withContext(Dispatchers.IO) { resumableReceiver.discard(transferId) }
                     incomingTransferMimes.remove(transferId)
                     incomingTransferCount.value = incomingTransferMimes.size
-                    incomingTransferEndpoints.remove(transferId)
                     updateTransferServiceIfIdle()
                     true
                 }
@@ -884,7 +879,6 @@ class ShareViewModel @Inject constructor(
                 if (failedId != null) {
                     incomingTransferMimes.remove(failedId)
                     incomingTransferCount.value = incomingTransferMimes.size
-                    incomingTransferEndpoints.remove(failedId)
                 }
                 updateTransferServiceIfIdle()
             }
