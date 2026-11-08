@@ -636,6 +636,7 @@ class ShareViewModel @Inject constructor(
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
+        wifiDirect.removeGroup()
     }
 
     fun queueFiles(uris: List<Uri>, autoSend: Boolean = false) {
