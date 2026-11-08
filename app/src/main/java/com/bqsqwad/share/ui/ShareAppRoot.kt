@@ -299,7 +299,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             GlobalMusicBar()
                             // Keep ads on browsing/information pages only. Never show them
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
-                            val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
+                            val wideLayout = LocalConfiguration.current.screenWidthDp >= 720
                             val bannerEnabled = !wideLayout && !adFree && adsAllowed && currentRoute in adVisibleRoutes && !bannerDismissed
                             if (bannerEnabled) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -427,15 +427,15 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                         if (sideAdEnabled) {
                             Column(
-                                Modifier.width(300.dp).fillMaxSize()
+                                Modifier.width(336.dp).fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(8.dp),
                                 verticalArrangement = Arrangement.Top,
                             ) {
                                 if (sideBannerUnit != null) {
-                                    BannerSlot(enabled = true, adUnitId = sideBannerUnit, modifier = Modifier.width(300.dp))
+                                    BannerSlot(enabled = true, adUnitId = sideBannerUnit, modifier = Modifier.width(320.dp))
                                 } else if (sideNativeUnit != null) {
-                                    NativeSlot(enabled = true, adUnitId = sideNativeUnit, modifier = Modifier.width(284.dp))
+                                    NativeSlot(enabled = true, adUnitId = sideNativeUnit, modifier = Modifier.width(320.dp))
                                 }
                                 IconButton(onClick = { bannerDismissed = true }) {
                                     Icon(Icons.Filled.Close, contentDescription = "Dismiss advertisement")
@@ -1913,7 +1913,7 @@ private fun Debug(ads: AdManager) {
     Column(Modifier.padding(16.dp)) {
         Text(stringResource(R.string.debug_ads), style = MaterialTheme.typography.titleLarge)
         Text("consent=${ads.consentResolved} canRequest=${adsAllowed}")
-        Text("Production placements: Home, History, Settings, More, Storage, Chat, Device Hub, Folder Transfer and Team Sharing banners; native ads for Home, Apps, History, Photos, Videos, Music, Files, Favorites and Team Sharing.")
+        Text("Production placements: responsive side-rail ads on wide browsing pages and bottom banners on compact screens; native placements for Apps, History, Photos, Videos, Music, Files, Favorites and Team Sharing. Home uses its banner placement only.")
         Text("Rewarded ad ready=${ads.rewardedLoaded}. App-open and both transfer-completion interstitial formats are preloaded when consent permits.")
         BannerSlot(adsAllowed, AdUnits.HOME_BANNER)
     }
