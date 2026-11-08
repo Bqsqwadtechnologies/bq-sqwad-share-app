@@ -730,6 +730,7 @@ class ShareViewModel @Inject constructor(
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
         receiveExpiresAt.value = 0L
+        pairingQr.value = ""
         sessionKey = SessionCrypto.newKey()
         chatSessionReady.value = false
         sessionWasAuthenticated.set(false)
