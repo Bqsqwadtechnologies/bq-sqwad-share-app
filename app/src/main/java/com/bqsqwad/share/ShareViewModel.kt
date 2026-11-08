@@ -661,6 +661,32 @@ class ShareViewModel @Inject constructor(
 
     fun peers(): List<Peer> = nearby.peers.value
 
+    private suspend fun sendWifiDirectBytes(bytes: ByteArray) {
+        val cipher = secureWifiCipher.get() ?: throw IllegalStateException("Secure QR pairing is not ready.")
+        wifiDirect.sendMessage(cipher.encrypt(bytes))
+    }
+
+    private fun sendWifiDirectBytesAsync(bytes: ByteArray) {
+        viewModelScope.launch { runCatching { sendWifiDirectBytes(bytes) } }
+    }
+
+    private fun handleWifiDirectControl(bytes: ByteArray): Boolean {
+        val text = bytes.toString(Charsets.UTF_8)
+        val prefix = "BQWFD/HELLO:"
+        if (!text.startsWith(prefix)) return false
+        val parts = text.removePrefix(prefix).split(":")
+        val expectedCode = if (scannedReceiveCode.value.isNotBlank()) scannedReceiveCode.value else sessionCode
+        if (parts.size != 2 || parts[0] != expectedCode || parts[1] != verification) {
+            incomingTransferMessage.value = "Secure pairing verification failed. Disconnect and scan the current QR code again."
+            wifiDirect.closeLink()
+            return true
+        }
+        chatSessionReady.value = true
+        chatReadyEndpoints.value = setOf(wifiPeerId)
+        connectedPeerIds.value = setOf(wifiPeerId)
+        return true
+    }
+
     fun setScannedReceiveCode(payload: String): Boolean {
         val uri = runCatching { Uri.parse(payload) }.getOrNull() ?: return false
         if (uri.scheme != "bqsqwad") return false
