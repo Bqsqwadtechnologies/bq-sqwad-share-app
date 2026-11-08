@@ -24,6 +24,7 @@ object TransferProtocol {
     const val TYPE_RESUME: Byte = 8
     const val DEFAULT_CHUNK = 256 * 1024
     const val MAX_CHUNK = 1024 * 1024
+    const val MAX_RESUMABLE_CHUNK = 256 * 1024
 
     fun sha256(data: ByteArray, offset: Int = 0, length: Int = data.size): ByteArray {
         val d = MessageDigest.getInstance("SHA-256")
@@ -247,7 +248,7 @@ object TransferProtocol {
 
     fun resumableChunkBody(transferId: String, offset: Long, data: ByteArray): ByteArray {
         require(transferId.matches(Regex("[A-Za-z0-9_-]{1,80}")) && offset >= 0L)
-        require(data.size in 1..16_000)
+        require(data.size in 1..MAX_RESUMABLE_CHUNK)
         val id = transferId.toByteArray(Charsets.US_ASCII)
         val hash = sha256(data)
         return ByteBuffer.allocate(1 + id.size + 8 + 4 + 32 + data.size).order(ByteOrder.LITTLE_ENDIAN)
@@ -263,7 +264,7 @@ object TransferProtocol {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         val offset = b.long
         val length = b.int
-        require(offset >= 0L && length in 1..16_000 && b.remaining() == 32 + length)
+        require(offset >= 0L && length in 1..MAX_RESUMABLE_CHUNK && b.remaining() == 32 + length)
         val hash = ByteArray(32).also(b::get)
         val data = ByteArray(length).also(b::get)
         require(sha256(data).contentEquals(hash)) { "Resumable chunk checksum mismatch." }
