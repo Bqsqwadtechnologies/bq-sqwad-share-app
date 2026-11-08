@@ -540,36 +540,25 @@ private fun GlobalMusicBar() {
                     Text("Now playing", style = MaterialTheme.typography.labelSmall)
                     Text(title ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 }
-                IconButton(
+                OutlinedButton(
                     enabled = canPrevious,
                     onClick = { active.seekToPreviousMediaItem() },
-                ) {
-                    Icon(
-                        androidx.compose.material.icons.filled.SkipPrevious,
-                        contentDescription = "Previous track",
-                        tint = if (canPrevious) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                ) { Text("Prev") }
+                Button(onClick = { if (playing) active.pause() else active.play() }) {
+                    Text(if (playing) "Pause" else "Play")
                 }
-                IconButton(onClick = { if (playing) active.pause() else active.play() }) {
-                    Icon(
-                        if (playing) androidx.compose.material.icons.filled.Pause else androidx.compose.material.icons.filled.PlayArrow,
-                        contentDescription = if (playing) "Pause music" else "Play music",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                IconButton(
+                OutlinedButton(
                     enabled = canNext,
                     onClick = { active.seekToNextMediaItem() },
-                ) {
-                    Icon(
-                        androidx.compose.material.icons.filled.SkipNext,
-                        contentDescription = "Next track",
-                        tint = if (canNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { active.stop(); active.clearMediaItems(); title = null; playing = false; canPrevious = false; canNext = false }) {
-                    Icon(androidx.compose.material.icons.filled.Stop, contentDescription = "Stop music")
-                }
+                ) { Text("Next") }
+                TextButton(onClick = {
+                    active.stop()
+                    active.clearMediaItems()
+                    title = null
+                    playing = false
+                    canPrevious = false
+                    canNext = false
+                }) { Text("Stop") }
             }
         }
     }
