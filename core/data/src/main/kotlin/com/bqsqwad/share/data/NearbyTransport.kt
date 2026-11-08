@@ -175,7 +175,7 @@ class NearbyTransport @Inject constructor(
                     lastError = reason
                     _discoveryError.value = reason
                 }
-        } catch (failure: SecurityException) {
+        } catch (failure: Exception) {
             val reason = failure.message ?: "Nearby discovery permission is missing."
             lastError = reason
             _discoveryError.value = reason
@@ -198,7 +198,7 @@ class NearbyTransport @Inject constructor(
                     lastError = reason
                     _advertisingError.value = reason
                 }
-        } catch (failure: SecurityException) {
+        } catch (failure: Exception) {
             val reason = failure.message ?: "Nearby advertising permission is missing."
             lastError = reason
             _advertisingError.value = reason
@@ -222,7 +222,7 @@ class NearbyTransport @Inject constructor(
                     lastError = reason
                     _connectionError.value = reason
                 }
-        } catch (failure: SecurityException) {
+        } catch (failure: Exception) {
             clearConnecting(endpointId)
             val reason = failure.message ?: "Nearby connection permission is missing."
             lastError = reason
@@ -242,7 +242,7 @@ class NearbyTransport @Inject constructor(
                     lastError = reason
                     _connectionError.value = reason
                 }
-        } catch (failure: SecurityException) {
+        } catch (failure: Exception) {
             val reason = failure.message ?: "Nearby connection permission is missing."
             lastError = reason
             _connectionError.value = reason
