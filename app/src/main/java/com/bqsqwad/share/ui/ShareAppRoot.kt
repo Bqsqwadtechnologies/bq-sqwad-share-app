@@ -863,8 +863,8 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             } else vm.discoverWifiDirect()
         } else perms.launch(missing)
     }
-    LaunchedEffect(expiresAt, showOwnQr) {
-        while (showOwnQr && expiresAt > 0L) {
+    LaunchedEffect(expiresAt, showOwnQr, scannedCode) {
+        while ((showOwnQr || scannedCode.isNotBlank()) && expiresAt > 0L) {
             val remaining = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
             qrRemainingSeconds = remaining
             if (remaining <= 0L) {
