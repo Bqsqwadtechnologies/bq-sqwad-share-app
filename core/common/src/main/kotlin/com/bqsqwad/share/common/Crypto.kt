@@ -53,6 +53,46 @@ object SessionCrypto {
     }
 }
 
+/**
+ * Ordered AES-GCM application channel for a single QR-authorized Wi-Fi Direct session.
+ * AAD binds each ciphertext to its monotonically increasing sequence number. Each
+ * direction has its own counter; repeated, skipped, or reordered records are rejected.
+ */
+class SecureSessionCipher(private val key: SecretKey) {
+    private var sendSequence = 0L
+    private var receiveSequence = 0L
+
+    @Synchronized
+    fun encrypt(plain: ByteArray): ByteArray {
+        require(sendSequence >= 0L && sendSequence < Long.MAX_VALUE) { "Session send sequence exhausted." }
+        val sequence = sendSequence++
+        val sequenceBytes = java.nio.ByteBuffer.allocate(8).putLong(sequence).array()
+        val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, nonce))
+        cipher.updateAAD(sequenceBytes)
+        val encrypted = cipher.doFinal(plain)
+        return sequenceBytes + nonce + encrypted
+    }
+
+    @Synchronized
+    fun decrypt(record: ByteArray): ByteArray {
+        require(record.size >= 36) { "Encrypted session record is too short." }
+        val buffer = java.nio.ByteBuffer.wrap(record)
+        val sequence = buffer.long
+        require(sequence == receiveSequence) { "Encrypted session record is out of order or was replayed." }
+        val nonce = ByteArray(12).also(buffer::get)
+        val encrypted = ByteArray(buffer.remaining()).also(buffer::get)
+        val sequenceBytes = java.nio.ByteBuffer.allocate(8).putLong(sequence).array()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, nonce))
+        cipher.updateAAD(sequenceBytes)
+        val plain = cipher.doFinal(encrypted)
+        receiveSequence++
+        return plain
+    }
+}
+
 data class SpeedSample(val bytesPerSecond: Long, val etaSeconds: Long)
 
 fun estimateSpeed(bytesDone: Long, elapsedMs: Long, total: Long): SpeedSample {
