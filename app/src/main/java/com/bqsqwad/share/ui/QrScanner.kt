@@ -133,8 +133,9 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
                     PreviewView(viewContext).apply {
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                        val providerFuture = ProcessCameraProvider.getInstance(viewContext.applicationContext)
-                        providerFuture.addListener({
+                        try {
+                            val providerFuture = ProcessCameraProvider.getInstance(viewContext.applicationContext)
+                            providerFuture.addListener({
                             if (!active.get()) return@addListener
                             try {
                                 val provider = providerFuture.get()
@@ -160,26 +161,40 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
                                             scanner.process(input)
                                                 .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
                                                     if (!active.get() || completed.get()) return@addOnSuccessListener
-                                                    val raw = barcodes.firstOrNull()?.rawValue ?: return@addOnSuccessListener
-                                                    val uri = runCatching { Uri.parse(raw) }.getOrNull()
-                                                    val code = uri?.getQueryParameter("code")
-                                                    val expires = uri?.getQueryParameter("expires")?.toLongOrNull() ?: 0L
-                                                    val encodedKey = uri?.getQueryParameter("key")
-                                                    val fingerprint = uri?.getQueryParameter("v")
-                                                    val keyValid = if (!encodedKey.isNullOrBlank() && !fingerprint.isNullOrBlank()) {
-                                                        runCatching {
-                                                            val key = SessionCrypto.keyFromString(encodedKey)
-                                                            key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
-                                                        }.getOrDefault(false)
-                                                    } else false
-                                                    if (uri?.scheme == "bqsqwad" && code?.length == 6 &&
-                                                        code.all(Char::isDigit) && expires > System.currentTimeMillis() && keyValid
-                                                    ) {
+                                                    val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                                                         ?: return@addOnSuccessListener
+                                                    // Opaque or malformed QR values can throw when query parameters are read.
+                                                    // Validate inside runCatching so an unrelated QR cannot crash the app.
+                                                    val parsed = runCatching {
+                                                        val uri = Uri.parse(raw)
+                                                        if (!uri.isHierarchical || uri.scheme != "bqsqwad") {
+                                                            null
+                                                        } else {
+                                                            val code = uri.getQueryParameter("code")
+                                                            val expires = uri.getQueryParameter("expires")?.toLongOrNull() ?: 0L
+                                                            val encodedKey = uri.getQueryParameter("key")
+                                                            val fingerprint = uri.getQueryParameter("v")
+                                                            val keyValid = !encodedKey.isNullOrBlank() &&
+                                                                !fingerprint.isNullOrBlank() &&
+                                                                runCatching {
+                                                                    val key = SessionCrypto.keyFromString(encodedKey)
+                                                                    key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
+                                                                }.getOrDefault(false)
+                                                            Triple(code, expires, keyValid)
+                                                        }
+                                                    }.getOrNull()
+                                                    val code = parsed?.first
+                                                    val expires = parsed?.second ?: 0L
+                                                    val validPayload = code?.length == 6 &&
+                                                        code.all(Char::isDigit) &&
+                                                        expires > System.currentTimeMillis() &&
+                                                        parsed.third
+                                                    if (validPayload) {
                                                         if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
                                                             error = "Connection code does not match this QR. Check the code and scan again."
                                                             completed.set(false)
                                                         } else if (completed.compareAndSet(false, true)) {
-                                                                           runCatching { onCodeScanned(raw) }.onFailure { failure ->
+                                                            runCatching { onCodeScanned(raw) }.onFailure { failure ->
                                                                 completed.set(false)
                                                                 error = failure.localizedMessage ?: "Could not open this QR session. Please scan again."
                                                             }
@@ -219,7 +234,10 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
                             } catch (failure: Exception) {
                                 if (active.get()) error = failure.localizedMessage ?: "Unable to start the camera. Tap retry."
                             }
-                        }, ContextCompat.getMainExecutor(viewContext))
+                            }, ContextCompat.getMainExecutor(viewContext))
+                        } catch (failure: Exception) {
+                            if (active.get()) error = failure.localizedMessage ?: "Camera is unavailable. Check camera permission and retry."
+                        }
                     }
                 },
             )
