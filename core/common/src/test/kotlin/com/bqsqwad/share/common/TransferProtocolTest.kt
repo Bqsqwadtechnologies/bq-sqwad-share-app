@@ -51,6 +51,16 @@ class TransferProtocolTest {
     }
 
     @Test
+    fun resumableChunkSupportsTheNativeWiFiDirectChunkSize() {
+        val bytes = ByteArray(256 * 1024) { (it % 251).toByte() }
+        val encoded = TransferProtocol.resumableChunkBody("wfd-transfer", 0L, bytes)
+        val decoded = TransferProtocol.parseResumableChunk(encoded)
+        assertEquals("wfd-transfer", decoded.transferId)
+        assertEquals(0L, decoded.offset)
+        assertArrayEquals(bytes, decoded.data)
+    }
+
+    @Test
     fun frameRoundTrip() {
         val body = "hello".toByteArray()
         val framed = TransferProtocol.frame(TransferProtocol.TYPE_HELLO, body)
