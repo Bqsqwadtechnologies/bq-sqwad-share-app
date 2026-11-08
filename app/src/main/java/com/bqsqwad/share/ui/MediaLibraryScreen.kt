@@ -383,7 +383,18 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                     itemsIndexed(visibleMedia.chunked(3), key = { _, row -> row.first().key }) { _, row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { photo ->
-                                AsyncImage(model = photo.uri, contentDescription = photo.name, modifier = Modifier.weight(1f).height(if (compact) 142.dp else 156.dp).clickable { selectedPhoto = photo })
+                                AsyncImage(
+    model = photo.uri,
+    contentDescription = photo.name,
+    modifier = Modifier.weight(1f).height(if (compact) 142.dp else 156.dp).combinedClickable(
+        onClick = {
+            if (selectedMediaKeys.isNotEmpty()) {
+                if (photo.key in selectedMediaKeys) selectedMediaKeys.remove(photo.key) else selectedMediaKeys.add(photo.key)
+            } else selectedPhoto = photo
+        },
+        onLongClick = { if (photo.key !in selectedMediaKeys) selectedMediaKeys.add(photo.key) },
+    ),
+)
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -394,9 +405,9 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                     itemsIndexed(visibleMedia, key = { _, item -> item.key }) { index, item ->
                         Card(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (kind == "videos") AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(width = 104.dp, height = 64.dp).clickable { playFrom(index) }) else androidx.compose.material3.Icon(Icons.Filled.MusicNote, contentDescription = "Music", modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+                                if (kind == "videos") AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(width = 104.dp, height = 64.dp).combinedClickable(onClick = { if (selectedMediaKeys.isNotEmpty()) { if (item.key in selectedMediaKeys) selectedMediaKeys.remove(item.key) else selectedMediaKeys.add(item.key) } else playFrom(index) }, onLongClick = { if (item.key !in selectedMediaKeys) selectedMediaKeys.add(item.key) })) else androidx.compose.material3.Icon(Icons.Filled.MusicNote, contentDescription = "Music", modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
                                 Column(Modifier.weight(1f)) {
-                                    Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.clickable { if (kind == "videos") playFrom(index) else playFrom(index) })
+                                    Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.combinedClickable(onClick = { if (selectedMediaKeys.isNotEmpty()) { if (item.key in selectedMediaKeys) selectedMediaKeys.remove(item.key) else selectedMediaKeys.add(item.key) } else playFrom(index) }, onLongClick = { if (item.key !in selectedMediaKeys) selectedMediaKeys.add(item.key) }))
                                     Text(if (kind == "videos") MediaRepository.formatDuration(item.durationMs) else "Audio", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                                 }
                                 TextButton(onClick = { shareMedia(item) }) { Text("Share") }
