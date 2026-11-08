@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.bqsqwad.share.ads.BuildConfig
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
@@ -32,25 +33,33 @@ import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 
 object AdUnits {
-    const val APP_ID = "ca-app-pub-2748789567113929~9250342978"
-    const val HOME_BANNER = "ca-app-pub-2748789567113929/3184852834"
-    const val HOME_NATIVE = "ca-app-pub-2748789567113929/4105208956"
-    const val HISTORY_BANNER = "ca-app-pub-2748789567113929/2610137763"
-    const val APPS_NATIVE = "ca-app-pub-2748789567113929/7661310589"
-    const val HISTORY_NATIVE = "ca-app-pub-2748789567113929/8792402730"
-    const val TRANSFER_INTERSTITIAL = "ca-app-pub-2748789567113929/9483714054"
-    const val AD_FREE_REWARDED = "ca-app-pub-2748789567113929/4525854668"
-    const val PREMIUM_REWARDED = "ca-app-pub-2748789567113929/5498181672"
-    const val APP_OPEN = "ca-app-pub-2748789567113929/1843851002"
-    const val PHOTOS_NATIVE = "ca-app-pub-2748789567113929/2764207122"
-    const val VIDEOS_NATIVE = "ca-app-pub-2748789567113929/4334282970"
-    const val MUSIC_NATIVE = "ca-app-pub-2748789567113929/1586856824"
-    const val FILES_NATIVE = "ca-app-pub-2748789567113929/5399952630"
-    const val FAVORITES_NATIVE = "ca-app-pub-2748789567113929/1460707621"
-    const val MORE_BANNER = "ca-app-pub-2748789567113929/8081956290"
-    const val STORAGE_BANNER = "ca-app-pub-2748789567113929/5786965443"
-    const val TEAM_NATIVE = "ca-app-pub-2748789567113929/2726734014"
-    const val FOLDER_COMPLETE_INTERSTITIAL = "ca-app-pub-2748789567113929/6647611818"
+    private const val TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+    private const val TEST_BANNER = "ca-app-pub-3940256099942544/9214589741"
+    private const val TEST_NATIVE = "ca-app-pub-3940256099942544/2247696110"
+    private const val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
+    private const val TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
+    private const val TEST_APP_OPEN = "ca-app-pub-3940256099942544/9257395921"
+
+    private const val PRODUCTION_APP_ID = "ca-app-pub-2748789567113929~9250342978"
+    val APP_ID = if (BuildConfig.DEBUG) TEST_APP_ID else PRODUCTION_APP_ID
+    val HOME_BANNER = if (BuildConfig.DEBUG) TEST_BANNER else "ca-app-pub-2748789567113929/3184852834"
+    val HOME_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/4105208956"
+    val HISTORY_BANNER = if (BuildConfig.DEBUG) TEST_BANNER else "ca-app-pub-2748789567113929/2610137763"
+    val APPS_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/7661310589"
+    val HISTORY_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/8792402730"
+    val TRANSFER_INTERSTITIAL = if (BuildConfig.DEBUG) TEST_INTERSTITIAL else "ca-app-pub-2748789567113929/9483714054"
+    val AD_FREE_REWARDED = if (BuildConfig.DEBUG) TEST_REWARDED else "ca-app-pub-2748789567113929/4525854668"
+    val PREMIUM_REWARDED = if (BuildConfig.DEBUG) TEST_REWARDED else "ca-app-pub-2748789567113929/5498181672"
+    val APP_OPEN = if (BuildConfig.DEBUG) TEST_APP_OPEN else "ca-app-pub-2748789567113929/1843851002"
+    val PHOTOS_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/2764207122"
+    val VIDEOS_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/4334282970"
+    val MUSIC_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/1586856824"
+    val FILES_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/5399952630"
+    val FAVORITES_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/1460707621"
+    val MORE_BANNER = if (BuildConfig.DEBUG) TEST_BANNER else "ca-app-pub-2748789567113929/8081956290"
+    val STORAGE_BANNER = if (BuildConfig.DEBUG) TEST_BANNER else "ca-app-pub-2748789567113929/5786965443"
+    val TEAM_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/2726734014"
+    val FOLDER_COMPLETE_INTERSTITIAL = if (BuildConfig.DEBUG) TEST_INTERSTITIAL else "ca-app-pub-2748789567113929/6647611818"
 }
 
 @Composable
