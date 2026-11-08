@@ -278,6 +278,23 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                             )
                             IconButton(onClick = {
                                 if (tab == "Apps") {
+                                    visibleApps.forEach { app ->
+                                        val files = app.apkPaths.map(::File).filter { it.isFile }
+                                        selected[app.packageName] = files.sumOf { it.length() }
+                                        selectedFiles[app.packageName] = files
+                                    }
+                                } else {
+                                    visibleMedia.forEach { item ->
+                                        selected[item.key] = item.sizeBytes
+                                        selectedUris[item.key] = item.uri
+                                    }
+                                }
+                            }) { Icon(Icons.Filled.SelectAll, contentDescription = "Select all") }
+                            IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
+                        }
+                    }
+                }
+                if (tab == "Apps") {
                     val installedApps = visibleApps.filterNot { it.isSystem }
                     val systemAppItems = visibleApps.filter { it.isSystem }
                     items(installedApps, key = { "installed:${it.packageName}" }) { app ->
