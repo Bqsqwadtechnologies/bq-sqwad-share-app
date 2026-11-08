@@ -152,7 +152,7 @@ class ShareViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             wifiDirect.incomingMessages.collect { encrypted ->
-                val cipher = secureWifiCipher.get() ?: return@collect
+                val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
                 val plain = runCatching { cipher.decrypt(encrypted) }.getOrNull() ?: return@collect
                 wifiIncomingFrames.emit(plain)
                 if (handleWifiDirectControl(plain)) return@collect
@@ -167,7 +167,8 @@ class ShareViewModel @Inject constructor(
                     connectedPeerIds.value = emptySet()
                     chatReadyEndpoints.value = emptySet()
                     chatSessionReady.value = false
-                } else if (receiveExpiresAt.value > System.currentTimeMillis() && secureWifiCipher.get() != null) {
+                } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
+                    ensureWifiCipher()
                     sendChatHello(wifiPeerId)
                 }
             }
@@ -207,7 +208,7 @@ class ShareViewModel @Inject constructor(
         sessionCode = next
         scannedReceiveCode.value = ""
         sessionKey = SessionCrypto.newKey()
-        secureWifiCipher.set(SecureSessionCipher(sessionKey))
+        secureWifiCipher.set(null)
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
@@ -232,7 +233,7 @@ class ShareViewModel @Inject constructor(
         sessionCode = next
         scannedReceiveCode.value = ""
         sessionKey = SessionCrypto.newKey()
-        secureWifiCipher.set(SecureSessionCipher(sessionKey))
+        secureWifiCipher.set(null)
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
@@ -458,12 +459,20 @@ class ShareViewModel @Inject constructor(
     }
 
     private suspend fun sendWifiDirectBytes(bytes: ByteArray) {
-        val cipher = secureWifiCipher.get() ?: throw IllegalStateException("Secure QR pairing is not ready.")
+        val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: throw IllegalStateException("Secure QR pairing is not ready.")
         wifiSendMutex.withLock { wifiDirect.sendMessage(cipher.encrypt(bytes)) }
     }
 
     private fun sendWifiDirectBytesAsync(bytes: ByteArray) {
         viewModelScope.launch { runCatching { sendWifiDirectBytes(bytes) } }
+    }
+
+    private fun ensureWifiCipher(): SecureSessionCipher? {
+        val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed } ?: return null
+        secureWifiCipher.get()?.let { return it }
+        val created = SecureSessionCipher(sessionKey, group.isGroupOwner)
+        if (secureWifiCipher.compareAndSet(null, created)) return created
+        return secureWifiCipher.get()
     }
 
     private fun handleWifiDirectControl(bytes: ByteArray): Boolean {
@@ -495,7 +504,7 @@ class ShareViewModel @Inject constructor(
         if (decodedKey.encoded.size != 32 || SessionCrypto.fingerprint(decodedKey) != fingerprint) return false
         sessionKey = decodedKey
         scannedReceiveCode.value = code
-        secureWifiCipher.set(SecureSessionCipher(decodedKey))
+        secureWifiCipher.set(null)
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
@@ -947,7 +956,7 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun sendChatHello(endpointId: String) {
-        if (endpointId != wifiPeerId || !wifiDirect.linkReady.value || secureWifiCipher.get() == null) return
+        if (endpointId != wifiPeerId || !wifiDirect.linkReady.value || ensureWifiCipher() == null) return
         val code = if (scannedReceiveCode.value.isNotBlank()) scannedReceiveCode.value else sessionCode
         sendWifiDirectBytesAsync(("BQWFD/HELLO:" + code + ":" + verification).toByteArray(Charsets.UTF_8))
     }
