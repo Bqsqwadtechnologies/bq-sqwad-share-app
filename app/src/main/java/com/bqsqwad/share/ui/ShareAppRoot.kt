@@ -158,9 +158,11 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             adHistory.forEach { item ->
                 val previous = previousAdTransferStates[item.id]
                 if (item.status == "DONE" && previous != "DONE" &&
+                    incomingTransfers == 0 &&
+                    adHistory.none { it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") } &&
                     (previous != null || item.createdAt >= System.currentTimeMillis() - 120_000L)
                 ) {
-                    ads.showTransferComplete(activity, item.displayName.endsWith(".zip", ignoreCase = true))
+                    ads.showTransferComplete(activity, item.displayName.startsWith("outgoing-folder-", ignoreCase = true))
                 }
                 previousAdTransferStates[item.id] = item.status
             }
@@ -273,6 +275,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
                             val adVisibleRoutes = setOf(
                                 "home", "files", "history", "settings", "favorites", "more", "storage-intelligence",
+                                "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
                                 "library/{section}", "media/{kind}",
                             )
                             val bannerEnabled = !adFree && adsAllowed && currentRoute in adVisibleRoutes && !bannerDismissed
