@@ -50,8 +50,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -322,7 +320,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                         composable("send") { Send(nav, vm) }
                         composable("scan") {
-                            QrScanner { payload ->
+                            QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
                                 runCatching {
                                     if (vm.setScannedReceiveCode(payload)) {
                                         nav.navigate("send") { launchSingleTop = true; popUpTo("scan") { inclusive = true } }
@@ -374,9 +372,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 TeamSharingScreen(vm)
                             }
                         }
-                        composable("contacts") { ContactTransferScreen(nav, vm) }
-                        composable("bluetooth") { BluetoothTransferScreen() }
-                        composable("more") { More(nav) }
+                        composable("more") { More() }
                         composable("debug") { Debug(ads) }
                     }
                 }
@@ -906,6 +902,7 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     val incomingMessage by vm.incomingTransferMessage.collectAsState()
     val connectionError by vm.wifiDirect.error.collectAsState()
     val secureReady by vm.chatSessionReady.collectAsState()
+    var scanCode by remember { mutableStateOf(vm.scanCodeCheck.value) }
     var remainingSeconds by remember { mutableStateOf(0L) }
     var nearbyPermissionsGranted by remember { mutableStateOf(false) }
     val requiredPermissions = remember {
@@ -945,6 +942,16 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+
+        OutlinedTextField(
+            value = scanCode,
+            onValueChange = { value -> scanCode = value.filter(Char::isDigit).take(6); vm.scanCodeCheck.value = scanCode },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Connection code / password") },
+            placeholder = { Text("6 digits · optional QR check") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+        )
         if (code.isNotBlank()) {
             Image(
                 bitmap = qrBitmap(payload).asImageBitmap(),
@@ -1340,8 +1347,6 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Appearance", style = MaterialTheme.typography.titleMedium)
-                    BrandLogo(Modifier.size(72.dp), "Current BQ Sqwad Share logo")
-                    
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("light", "dark").forEach { mode ->
                             FilterChip(selected = s.themeMode == mode, onClick = { vm.theme(mode) }, label = { Text(mode) })
@@ -1765,7 +1770,7 @@ private fun Chat(vm: ShareViewModel) {
 }
 
 @Composable
-private fun More(nav: NavHostController) {
+private fun More() {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -1773,24 +1778,6 @@ private fun More(nav: NavHostController) {
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             CompanyIdentityLogo(Modifier.size(64.dp), stringResource(R.string.company))
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Contacts", style = MaterialTheme.typography.titleMedium)
-                        Text("Send selected contacts as vCards over the secure connection.")
-                    }
-                    IconButton(onClick = { nav.navigate("contacts") }) { Icon(Icons.Filled.Contacts, contentDescription = "Open contacts") }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Bluetooth transfer", style = MaterialTheme.typography.titleMedium)
-                        Text("Share files independently through Android Bluetooth sharing.")
-                    }
-                    IconButton(onClick = { nav.navigate("bluetooth") }) { Icon(Icons.Filled.Bluetooth, contentDescription = "Open Bluetooth transfer") }
-                }
-            }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

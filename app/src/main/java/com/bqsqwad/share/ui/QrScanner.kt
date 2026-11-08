@@ -40,8 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -58,15 +56,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-fun QrScanner(onCodeScanned: (String) -> Unit) {
+fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var error by remember { mutableStateOf<String?>(null) }
-    var manualCode by remember { mutableStateOf("") }
-    val currentManualCode by rememberUpdatedState(manualCode)
+    val currentExpectedCode by rememberUpdatedState(expectedCode)
     var torchEnabled by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -154,6 +151,10 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
                                     ) {
                                         proxy.close()
                                     } else {
+                                        val frameClosed = AtomicBoolean(false)
+                                        fun closeFrame() {
+                                            if (frameClosed.compareAndSet(false, true)) runCatching { proxy.close() }
+                                        }
                                         try {
                                             val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
                                             scanner.process(input)
@@ -174,11 +175,14 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
                                                     if (uri?.scheme == "bqsqwad" && code?.length == 6 &&
                                                         code.all(Char::isDigit) && expires > System.currentTimeMillis() && keyValid
                                                     ) {
-                                                        if (currentManualCode.isNotBlank() && currentManualCode != code) {
+                                                        if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
                                                             error = "Connection code does not match this QR. Check the code and scan again."
                                                             completed.set(false)
                                                         } else if (completed.compareAndSet(false, true)) {
-                                                            onCodeScanned(raw)
+                                                                           runCatching { onCodeScanned(raw) }.onFailure { failure ->
+                                                                completed.set(false)
+                                                                error = failure.localizedMessage ?: "Could not open this QR session. Please scan again."
+                                                            }
                                                         }
                                                     } else {
                                                         error = if (expires > 0L && expires <= System.currentTimeMillis()) {
@@ -191,11 +195,11 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
                                                 }
                                                 .addOnCompleteListener {
                                                     processing.set(false)
-                                                    proxy.close()
+                                                    closeFrame()
                                                 }
                                         } catch (failure: Exception) {
                                             processing.set(false)
-                                            proxy.close()
+                                            closeFrame()
                                             ContextCompat.getMainExecutor(viewContext).execute {
                                                 if (active.get()) error = failure.localizedMessage ?: "Unable to process camera frame."
                                             }
@@ -247,19 +251,7 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Align the QR code inside the frame", color = MaterialTheme.colorScheme.onSurface)
-            OutlinedTextField(
-                value = manualCode,
-                onValueChange = { value ->
-                    manualCode = value.filter(Char::isDigit).take(6)
-                    error = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Connection code / password (optional)") },
-                placeholder = { Text("6 digits") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            )
-            Text("The code checks the QR. The QR itself securely carries the pairing key.", style = MaterialTheme.typography.bodySmall)
+            Text("The receive-page code checks the QR. The QR itself securely carries the pairing key.", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (error != null) {
                 Button(onClick = {
