@@ -7,6 +7,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.NetworkInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSpecifier
+import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pDeviceList
@@ -23,6 +30,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,6 +48,10 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.security.SecureRandom
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ExecutorService
@@ -44,6 +59,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
 /**
  * Native Android Wi-Fi Direct discovery, group negotiation and TCP data channel.
@@ -93,6 +109,12 @@ class WifiDirectTransport @Inject constructor(
     private val serverStarting = AtomicBoolean(false)
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+    private val _joinStatus = MutableStateFlow("")
+    val joinStatus: StateFlow<String> = _joinStatus.asStateFlow()
+    private val externalLink = AtomicBoolean(false)
+    @Volatile private var externalNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var wifiLock: WifiManager.WifiLock? = null
+    @Volatile private var thisDeviceAddress: String = ""
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var activeLink: Link? = null
@@ -202,8 +224,240 @@ class WifiDirectTransport @Inject constructor(
         p2pManager().createGroup(p2pChannel(), listener("Could not create a Wi-Fi Direct group."))
     }
 
+    data class HostCredentials(val ssid: String, val passphrase: String, val deviceAddress: String)
+    data class JoinTarget(val ssid: String, val passphrase: String, val hostMac: String, val hostIps: List<String>, val port: Int)
+
+    private fun randomToken(length: Int): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+        val random = SecureRandom()
+        return buildString { repeat(length) { append(alphabet[random.nextInt(alphabet.length)]) } }
+    }
+
+    private suspend fun awaitAction(block: (WifiP2pManager.ActionListener) -> Unit): Int? =
+        suspendCancellableCoroutine { continuation ->
+            try {
+                block(object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() { if (continuation.isActive) continuation.resume(null) }
+                    override fun onFailure(reason: Int) { if (continuation.isActive) continuation.resume(reason) }
+                })
+            } catch (_: Throwable) {
+                if (continuation.isActive) continuation.resume(-1)
+            }
+        }
+
+    private suspend fun awaitGroupInfo(): WifiP2pGroup? = suspendCancellableCoroutine { continuation ->
+        try {
+            p2pManager().requestGroupInfo(p2pChannel()) { group ->
+                if (continuation.isActive) continuation.resume(group)
+            }
+        } catch (_: Throwable) {
+            if (continuation.isActive) continuation.resume(null)
+        }
+    }
+
+    private fun acquireWifiLock() {
+        runCatching {
+            if (wifiLock?.isHeld != true) {
+                val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                wifiLock = wifi.createWifiLock(mode, "bqsqwad:transfer").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        }
+    }
+
+    private fun releaseWifiLock() {
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        wifiLock = null
+    }
+
+    fun localIpv4Candidates(): List<String> = runCatching {
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching emptyList()
+        java.util.Collections.list(interfaces)
+            .filter { nic -> nic.isUp && !nic.isLoopback && !nic.isVirtual &&
+                listOf("p2p", "rmnet", "ccmni", "dummy", "tun", "lo").none { nic.name.startsWith(it, true) } }
+            .flatMap { java.util.Collections.list(it.inetAddresses) }
+            .filterIsInstance<Inet4Address>()
+            .filter { it.isSiteLocalAddress }
+            .mapNotNull { it.hostAddress }
+            .distinct().take(3)
+    }.getOrDefault(emptyList())
+
+    private fun isOnWifiLan(): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+    }.getOrDefault(false)
+
+    suspend fun startHost(): HostCredentials = withContext(Dispatchers.IO) {
+        checkAvailable()
+        register()
+        _error.value = null
+        _joinStatus.value = ""
+        removeGroup()
+        delay(300L)
+        stopDiscovery()
+        _connectionStage.value = ConnectionStage.CONNECTING
+        val ssid = "DIRECT-BQ-" + randomToken(4)
+        val passphrase = randomToken(12)
+        val manager = p2pManager()
+        val channel = p2pChannel()
+        val attempts = mutableListOf<WifiP2pConfig?>()
+        if (Build.VERSION.SDK_INT >= 29) {
+            attempts += WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(passphrase)
+                .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ).build()
+            attempts += WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(passphrase)
+                .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
+        }
+        attempts += null
+        var failureCode = -1
+        var created = false
+        for (config in attempts) {
+            val failure = awaitAction { action ->
+                if (config == null) manager.createGroup(channel, action) else manager.createGroup(channel, config, action)
+            }
+            if (failure == null) { created = true; break }
+            failureCode = failure
+            if (failure == WifiP2pManager.BUSY) {
+                awaitAction { manager.removeGroup(channel, it) }
+                delay(350L)
+            }
+        }
+        check(created) { "Could not create a Wi-Fi Direct group (code $failureCode). Turn Wi-Fi on and try again." }
+        var group: WifiP2pGroup? = null
+        repeat(30) {
+            if (group == null) {
+                group = awaitGroupInfo()
+                if (group?.isGroupOwner != true || group?.networkName.isNullOrBlank() || group?.passphrase.isNullOrBlank()) {
+                    group = null
+                    delay(150L)
+                }
+            }
+        }
+        val ready = group ?: throw IllegalStateException("Wi-Fi Direct started, but its connection credentials are unavailable.")
+        requestConnectionInfo()
+        HostCredentials(ready.networkName, ready.passphrase, thisDeviceAddress)
+    }
+
+    suspend fun join(target: JoinTarget): Boolean = withContext(Dispatchers.IO) {
+        checkAvailable()
+        register()
+        _error.value = null
+        _joinStatus.value = ""
+        removeGroup()
+        delay(250L)
+        if (target.hostIps.isNotEmpty() && isOnWifiLan()) {
+            _joinStatus.value = "Connecting over your Wi-Fi network..."
+            for (ip in target.hostIps) {
+                if (connectClientSocket(ip, target.port, null, 1_500)) {
+                    _joinStatus.value = ""
+                    return@withContext true
+                }
+            }
+        }
+        _joinStatus.value = "Joining the other phone directly..."
+        val p2pConnected = if (Build.VERSION.SDK_INT >= 29) {
+            val config = WifiP2pConfig.Builder().setNetworkName(target.ssid).setPassphrase(target.passphrase)
+                .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
+            awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
+        } else if (target.hostMac.isNotBlank()) {
+            val config = WifiP2pConfig().apply { deviceAddress = target.hostMac; groupOwnerIntent = 0 }
+            awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
+        } else false
+        if (p2pConnected && withTimeoutOrNull(12_000L) { linkReady.first { it } } != null) {
+            _joinStatus.value = ""
+            return@withContext true
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            _joinStatus.value = "Approve the Android Wi-Fi prompt to finish connecting..."
+            if (joinViaSpecifier(target)) {
+                _joinStatus.value = ""
+                return@withContext true
+            }
+        }
+        _joinStatus.value = ""
+        _error.value = "Could not connect. Keep both phones close, turn Wi-Fi on, and scan again."
+        false
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private suspend fun joinViaSpecifier(target: JoinTarget): Boolean = suspendCancellableCoroutine { continuation ->
+        val once = AtomicBoolean(false)
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val specifier = WifiNetworkSpecifier.Builder().setSsid(target.ssid).setWpa2Passphrase(target.passphrase).build()
+        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(specifier).build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                executor.execute {
+                    val success = connectClientSocket("192.168.49.1", target.port, network, 4_000)
+                    if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(success)
+                    runCatching { cm.unregisterNetworkCallback(this) }
+                    if (externalNetworkCallback === this) externalNetworkCallback = null
+                }
+            }
+            override fun onUnavailable() {
+                if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(false)
+                runCatching { cm.unregisterNetworkCallback(this) }
+                if (externalNetworkCallback === this) externalNetworkCallback = null
+            }
+            override fun onLost(network: Network) {
+                if (externalLink.get()) {
+                    _connected.value = false
+                    _groupInfo.value = null
+                    closeLink()
+                }
+            }
+        }
+        externalNetworkCallback = callback
+        try { cm.requestNetwork(request, callback, 25_000) }
+        catch (_: Throwable) { if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(false) }
+        continuation.invokeOnCancellation {
+            runCatching { cm.unregisterNetworkCallback(callback) }
+            if (externalNetworkCallback === callback) externalNetworkCallback = null
+        }
+    }
+
+    private fun connectClientSocket(host: String, port: Int, network: Network?, timeoutMs: Int): Boolean {
+        var socket: Socket? = null
+        return try {
+            socket = if (network == null) Socket() else network.socketFactory.createSocket()
+            socket.connect(InetSocketAddress(host, port), timeoutMs)
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
+            socket.soTimeout = 0
+            socket.sendBufferSize = 512 * 1024
+            socket.receiveBufferSize = 512 * 1024
+            val link = Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream(), 256 * 1024)),
+                DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 256 * 1024)))
+            externalLink.set(true)
+            _groupInfo.value = WifiP2pInfo().apply {
+                groupFormed = true
+                isGroupOwner = false
+                groupOwnerAddress = InetAddress.getByName(host)
+            }
+            _connected.value = true
+            synchronized(lock) { activeLink?.close(); activeLink = link }
+            acquireWifiLock()
+            _linkReady.value = true
+            _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
+            _error.value = null
+            startMessageReader()
+            true
+        } catch (_: Exception) {
+            runCatching { socket?.close() }
+            false
+        }
+    }
+
     fun removeGroup() {
         if (closed.get()) return
+        runCatching { externalNetworkCallback?.let { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
+        externalNetworkCallback = null
+        externalLink.set(false)
         runCatching { p2pManager().removeGroup(p2pChannel(), listener("Could not close the Wi-Fi Direct group.")) }
         _connected.value = false
         _groupInfo.value = null
@@ -235,7 +489,7 @@ class WifiDirectTransport @Inject constructor(
         if (!hasWifiPermission() || closed.get()) return
         runCatching {
             p2pManager().requestConnectionInfo(p2pChannel()) { info ->
-            if (info == null || closed.get()) return@requestConnectionInfo
+            if (info == null || closed.get() || externalLink.get()) return@requestConnectionInfo
             _groupInfo.value = info
             _connected.value = info.groupFormed
             _connectionStage.value = if (info.groupFormed) ConnectionStage.GROUP_CONNECTED else ConnectionStage.CONNECTING
@@ -470,6 +724,7 @@ class WifiDirectTransport @Inject constructor(
     fun closeLink() {
         synchronized(lock) { runCatching { activeLink?.close() }; activeLink = null }
         _linkReady.value = false
+        releaseWifiLock()
         _connectionStage.value = if (_connected.value) ConnectionStage.GROUP_CONNECTED else ConnectionStage.IDLE
     }
 
@@ -490,6 +745,7 @@ class WifiDirectTransport @Inject constructor(
         receiverRegistered.set(false)
         _connectionStage.value = ConnectionStage.IDLE
         channelScope.cancel()
+        releaseWifiLock()
         executor.shutdownNow()
     }
 
