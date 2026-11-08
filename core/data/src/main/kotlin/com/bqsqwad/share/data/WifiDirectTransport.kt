@@ -70,6 +70,9 @@ class WifiDirectTransport @Inject constructor(
     val groupInfo: StateFlow<WifiP2pInfo?> = _groupInfo.asStateFlow()
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
+    private val _linkReady = MutableStateFlow(false)
+    val linkReady: StateFlow<Boolean> = _linkReady.asStateFlow()
+    private val clientConnectPending = AtomicBoolean(false)
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -111,6 +114,8 @@ class WifiDirectTransport @Inject constructor(
                         if (network?.isConnected == true) requestConnectionInfo() else {
                             _connected.value = false
                             _groupInfo.value = null
+                            _linkReady.value = false
+                            clientConnectPending.set(false)
                             closeLink()
                         }
                     }
@@ -163,6 +168,8 @@ class WifiDirectTransport @Inject constructor(
         if (closed.get()) return
         manager.removeGroup(channel, listener("Could not close the Wi-Fi Direct group."))
         closeLink()
+        _linkReady.value = false
+        clientConnectPending.set(false)
         _connected.value = false
         _groupInfo.value = null
     }
@@ -186,7 +193,37 @@ class WifiDirectTransport @Inject constructor(
         manager.requestConnectionInfo(channel) { info ->
             _groupInfo.value = info
             _connected.value = info.groupFormed
-            if (info.groupFormed && info.isGroupOwner) startAccepting()
+            if (info.groupFormed && info.isGroupOwner) {
+                startAccepting()
+            } else if (info.groupFormed && clientConnectPending.compareAndSet(false, true)) {
+                executor.execute {
+                    try {
+                        var failure: Exception? = null
+                        repeat(8) {
+                            if (_linkReady.value || closed.get()) return@execute
+                            try {
+                                val link = Socket()
+                                val owner = info.groupOwnerAddress ?: throw IOException("Group owner address is unavailable.")
+                                link.connect(InetSocketAddress(owner, PORT), CONNECT_TIMEOUT_MS)
+                                link.tcpNoDelay = true
+                                link.keepAlive = true
+                                link.soTimeout = SOCKET_TIMEOUT_MS
+                                val dataLink = Link(link, DataInputStream(BufferedInputStream(link.getInputStream())), DataOutputStream(BufferedOutputStream(link.getOutputStream())))
+                                synchronized(lock) { activeLink?.close(); activeLink = dataLink }
+                                _linkReady.value = true
+                                _error.value = null
+                                return@execute
+                            } catch (e: Exception) {
+                                failure = e
+                                Thread.sleep(500)
+                            }
+                        }
+                        _error.value = failure?.message ?: "Could not establish the Wi-Fi Direct data channel."
+                    } finally {
+                        clientConnectPending.set(false)
+                    }
+                }
+            }
         }
     }
 
@@ -220,6 +257,8 @@ class WifiDirectTransport @Inject constructor(
             val link = Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
                 DataOutputStream(BufferedOutputStream(socket.getOutputStream())))
             synchronized(lock) { activeLink?.close(); activeLink = link }
+            _linkReady.value = true
+            _error.value = null
         } catch (failure: IOException) {
             runCatching { socket.close() }
             _error.value = failure.message ?: "Could not open the peer connection."
@@ -240,6 +279,7 @@ class WifiDirectTransport @Inject constructor(
             Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
                 DataOutputStream(BufferedOutputStream(socket.getOutputStream()))).also {
                 synchronized(lock) { activeLink?.close(); activeLink = it }
+                _linkReady.value = true
             }
         } catch (failure: Exception) {
             runCatching { socket.close() }
@@ -278,6 +318,7 @@ class WifiDirectTransport @Inject constructor(
 
     fun closeLink() {
         synchronized(lock) { runCatching { activeLink?.close() }; activeLink = null }
+        _linkReady.value = false
     }
 
     override fun close() {
