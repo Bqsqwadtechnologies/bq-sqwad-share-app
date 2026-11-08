@@ -2,7 +2,6 @@ package com.bqsqwad.share.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -46,7 +45,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.bqsqwad.share.common.SessionCrypto
+import com.bqsqwad.share.common.PairingPayload
 import com.bqsqwad.share.design.QR_SIZE
 import com.bqsqwad.share.design.ScanFrame
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -75,7 +74,7 @@ private object QrScannerResources {
 }
 
 @Composable
-fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
+fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember {
@@ -83,6 +82,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
     }
     var error by remember { mutableStateOf<String?>(null) }
     val currentExpectedCode by rememberUpdatedState(expectedCode)
+    val currentScanCallback by rememberUpdatedState(onCodeScanned)
     var torchEnabled by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -105,7 +105,6 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(granted) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
 
     if (!granted) {
         Column(
@@ -187,47 +186,28 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
                                                     if (!active.get() || completed.get()) return@addOnSuccessListener
                                                     val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                                                          ?: return@addOnSuccessListener
-                                                    // Opaque or malformed QR values can throw when query parameters are read.
-                                                    // Validate inside runCatching so an unrelated QR cannot crash the app.
-                                                    val parsed = runCatching {
-                                                        val uri = Uri.parse(raw)
-                                                        if (!uri.isHierarchical || uri.scheme != "bqsqwad") {
-                                                            null
-                                                        } else {
-                                                            val code = uri.getQueryParameter("code")
-                                                            val expires = uri.getQueryParameter("expires")?.toLongOrNull() ?: 0L
-                                                            val encodedKey = uri.getQueryParameter("key")
-                                                            val fingerprint = uri.getQueryParameter("v")
-                                                            val keyValid = !encodedKey.isNullOrBlank() &&
-                                                                !fingerprint.isNullOrBlank() &&
-                                                                runCatching {
-                                                                    val key = SessionCrypto.keyFromString(encodedKey)
-                                                                    key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
-                                                                }.getOrDefault(false)
-                                                            Triple(code, expires, keyValid)
-                                                        }
-                                                    }.getOrNull()
-                                                    val code = parsed?.first
-                                                    val expires = parsed?.second ?: 0L
-                                                    val validPayload = !code.isNullOrBlank() &&
-                                                        code.length == 6 &&
-                                                        code.all(Char::isDigit) &&
-                                                        expires > System.currentTimeMillis() &&
-                                                        parsed?.third == true
-                                                    if (validPayload) {
-                                                        if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
-                                                            error = "Connection code does not match this QR. Check the code and scan again."
-                                                            completed.set(false)
-                                                        } else if (completed.compareAndSet(false, true)) {
-                                                            runCatching { onCodeScanned(raw) }.onFailure { failure ->
-                                                                completed.set(false)
-                                                                error = failure.localizedMessage ?: "Could not open this QR session. Please scan again."
+                                                    when (val parsed = PairingPayload.parse(raw)) {
+                                                        is PairingPayload.ParseResult.Ok -> {
+                                                            val code = parsed.payload.code
+                                                            if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
+                                                                error = "Connection code does not match this QR. Check the code and scan again."
+                                                            } else if (completed.compareAndSet(false, true)) {
+                                                                val failure = runCatching { currentScanCallback(raw) }
+                                                                    .getOrElse { it.localizedMessage ?: "Could not start the connection. Please scan again." }
+                                                                if (failure != null) {
+                                                                    completed.set(false)
+                                                                    error = failure
+                                                                } else {
+                                                                    error = null
+                                                                }
                                                             }
                                                         }
-                                                    } else {
-                                                        error = if (expires > 0L && expires <= System.currentTimeMillis()) {
-                                                            "This connection QR code has expired."
-                                                        } else "This is not a valid BQ Sqwad Share connection QR code."
+                                                        PairingPayload.ParseResult.Expired -> {
+                                                            error = "This connection QR code has expired. Refresh it on the other phone."
+                                                        }
+                                                        is PairingPayload.ParseResult.Invalid -> {
+                                                            error = parsed.reason
+                                                        }
                                                     }
                                                 }
                                                 .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
