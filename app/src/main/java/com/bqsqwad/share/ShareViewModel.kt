@@ -185,9 +185,7 @@ class ShareViewModel @Inject constructor(
                     chatReadyEndpoints.value = emptySet()
                     chatSessionReady.value = false
                     val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
-                    if (wasAuthenticated && group == null && receiveExpiresAt.value > System.currentTimeMillis()) {
-                        invalidateWifiSession("The Wi-Fi Direct group ended. Generate a new QR code to start a fresh secure session.")
-                    } else if (!wasAuthenticated || group == null) {
+                    if (!wasAuthenticated) {
                         secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
                     }
                 } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
