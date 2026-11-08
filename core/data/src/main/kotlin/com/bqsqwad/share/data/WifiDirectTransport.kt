@@ -341,10 +341,8 @@ class WifiDirectTransport @Inject constructor(
         repeat(30) {
             if (group == null) {
                 group = awaitGroupInfo()
-                val detailsReady = group != null && (
-                    Build.VERSION.SDK_INT < 29 ||
-                        (group?.isGroupOwner == true && !group?.networkName.isNullOrBlank() && !group?.passphrase.isNullOrBlank())
-                    )
+                val detailsReady = group?.isGroupOwner == true &&
+                    !group?.networkName.isNullOrBlank() && !group?.passphrase.isNullOrBlank()
                 if (!detailsReady) {
                     group = null
                     delay(150L)
@@ -354,13 +352,7 @@ class WifiDirectTransport @Inject constructor(
         val ready = group ?: throw IllegalStateException("Wi-Fi Direct started, but its group information is unavailable.")
         requestConnectionInfo()
         acquireWifiLock()
-        val networkName = if (Build.VERSION.SDK_INT >= 29) ready.networkName else "DIRECT-BQ-LEGACY"
-        val networkPassphrase = if (Build.VERSION.SDK_INT >= 29) ready.passphrase else "LegacyPass123"
-        HostCredentials(
-            networkName.takeIf { it.startsWith("DIRECT-") && it.length <= 32 } ?: "DIRECT-BQ-LEGACY",
-            networkPassphrase.takeIf { it.length in 8..63 } ?: "LegacyPass123",
-            thisDeviceAddress,
-        )
+        HostCredentials(ready.networkName, ready.passphrase, thisDeviceAddress)
     }
 
     suspend fun join(target: JoinTarget): Boolean = withContext(Dispatchers.IO) {
@@ -381,7 +373,7 @@ class WifiDirectTransport @Inject constructor(
         }
         _joinStatus.value = "Joining the other phone directly..."
         var p2pConnected = false
-        if (Build.VERSION.SDK_INT >= 29 && target.ssid != "DIRECT-BQ-LEGACY") {
+        if (Build.VERSION.SDK_INT >= 29) {
             val config = WifiP2pConfig.Builder().setNetworkName(target.ssid).setPassphrase(target.passphrase)
                 .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
             p2pConnected = awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
@@ -394,7 +386,7 @@ class WifiDirectTransport @Inject constructor(
             _joinStatus.value = ""
             return@withContext true
         }
-        if (Build.VERSION.SDK_INT >= 29 && target.ssid != "DIRECT-BQ-LEGACY") {
+        if (Build.VERSION.SDK_INT >= 29) {
             removeGroup()
             delay(300L)
             _joinStatus.value = "Approve the Android Wi-Fi prompt to finish connecting..."
