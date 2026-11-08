@@ -627,6 +627,7 @@ class ShareViewModel @Inject constructor(
     fun clearScannedChatSession() {
         pairingTimeoutJob?.cancel()
         pairingTimeoutJob = null
+        sessionCode = ""
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
         receiveExpiresAt.value = 0L
