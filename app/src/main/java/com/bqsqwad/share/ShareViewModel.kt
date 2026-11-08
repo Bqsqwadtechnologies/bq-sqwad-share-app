@@ -490,7 +490,6 @@ class ShareViewModel @Inject constructor(
         if (decodedKey.encoded.size != 32 || SessionCrypto.fingerprint(decodedKey) != fingerprint) return false
         sessionKey = decodedKey
         scannedReceiveCode.value = code
-        nearby.setExpectedReceiveCode(code)
         secureWifiCipher.set(SecureSessionCipher(decodedKey))
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
