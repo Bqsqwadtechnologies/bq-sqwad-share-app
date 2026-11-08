@@ -44,7 +44,6 @@ object AdUnits {
     private const val PRODUCTION_APP_ID = "ca-app-pub-2748789567113929~9250342978"
     val APP_ID = if (BuildConfig.DEBUG) TEST_APP_ID else PRODUCTION_APP_ID
     val HOME_BANNER = if (BuildConfig.DEBUG) TEST_BANNER else "ca-app-pub-2748789567113929/3184852834"
-    val HOME_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/4105208956"
     val HISTORY_BANNER = if (BuildConfig.DEBUG) TEST_BANNER else "ca-app-pub-2748789567113929/2610137763"
     val APPS_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/7661310589"
     val HISTORY_NATIVE = if (BuildConfig.DEBUG) TEST_NATIVE else "ca-app-pub-2748789567113929/8792402730"
