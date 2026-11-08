@@ -396,7 +396,8 @@ class WifiDirectTransport @Inject constructor(
                     _incomingMessages.emit(payload)
                 }
             } catch (_: IOException) {
-                // A disconnect closes the active socket; the connection state is updated by readFrame.
+                // readFrame closes malformed or disconnected links; reject an unexpected frame type too.
+                if (_linkReady.value) closeLink()
             } finally {
                 readerRunning.set(false)
                 if (!closed.get() && _linkReady.value) startMessageReader()
