@@ -32,6 +32,7 @@ class AdManager @Inject constructor(@ApplicationContext private val context: Con
     private var transferInterstitial: InterstitialAd? = null
     private var folderInterstitial: InterstitialAd? = null
     private var appOpenAd: AppOpenAd? = null
+    @Volatile private var appOpenAllowed = false
     private var lastAppOpenAt = 0L
     private var lastInterstitialAt = 0L
 
@@ -121,8 +122,10 @@ class AdManager @Inject constructor(@ApplicationContext private val context: Con
         )
     }
 
+    fun setAppOpenAllowed(allowed: Boolean) { appOpenAllowed = allowed }
+
     fun showAppOpenIfReady(activity: Activity) {
-        if (!canRequestAds || activity.isFinishing || activity.isDestroyed) return
+        if (!canRequestAds || !appOpenAllowed || activity.isFinishing || activity.isDestroyed) return
         val now = System.currentTimeMillis()
         if (now - lastAppOpenAt < 4 * 60 * 60 * 1000L) return
         val ad = appOpenAd ?: run { preload(); return }
