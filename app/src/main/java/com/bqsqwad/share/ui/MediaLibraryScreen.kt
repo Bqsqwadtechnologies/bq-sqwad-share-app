@@ -116,7 +116,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
         if (hasMediaPermission()) {
             permissionGranted = true
         } else {
-            permissionLauncher.launch(MediaPermissions.list(kind))
+            permissionLauncher.launch(MediaPermissions.missing(context, MediaPermissions.list(kind)))
         }
     }
 
@@ -287,7 +287,8 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Allow access to the media you want to play.")
-                    Button(onClick = { requestMediaPermissions() }) { Text("Grant media access") }
+                    Button(onClick = { requestMediaPermissions() }) { Text("Request media access") }
+                    TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
                 }
             }
         } else if (loading) {
