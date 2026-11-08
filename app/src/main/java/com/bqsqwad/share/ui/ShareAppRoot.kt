@@ -810,31 +810,27 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
 @Composable
 private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
-    val peers by vm.nearby.peers.collectAsState()
-    val connected by vm.nearby.connected.collectAsState()
-    val connecting by vm.nearby.connecting.collectAsState()
+    val peers by vm.wifiPeerList.collectAsState()
+    val connected by vm.connectedPeerIds.collectAsState()
+    val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
+    val wifiGroupConnected by vm.wifiDirect.connected.collectAsState()
+    val wifiDirectLinkReady by vm.wifiDirect.linkReady.collectAsState()
+    val connecting = if (wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING) setOf("pending") else emptySet()
     val incoming by vm.nearby.incoming.collectAsState()
     val scannedCode by vm.scannedReceiveCode.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
-    val advertising by vm.nearby.advertising.collectAsState()
-    val advertisingError by vm.nearby.advertisingError.collectAsState()
+    val advertising = wifiGroupConnected
+    val advertisingError by vm.wifiDirect.error.collectAsState()
     var receiveCode by remember { mutableStateOf(scannedCode) }
     var showOwnQr by remember { mutableStateOf(false) }
     var qrRemainingSeconds by remember { mutableStateOf(0L) }
     LaunchedEffect(scannedCode) { if (scannedCode.isNotBlank()) receiveCode = scannedCode }
     val matchingPeers = peers
-    val discoveryError by vm.nearby.discoveryError.collectAsState()
-    val connectionError by vm.nearby.connectionError.collectAsState()
-    val requiredPermissions = remember(showOwnQr) {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            if (showOwnQr) arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_ADVERTISE, android.Manifest.permission.NEARBY_WIFI_DEVICES)
-            else arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.NEARBY_WIFI_DEVICES)
-        } else if (android.os.Build.VERSION.SDK_INT >= 31) {
-            if (showOwnQr) arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_ADVERTISE)
-            else arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-        }
+    val discoveryError by vm.wifiDirect.error.collectAsState()
+    val connectionError by vm.wifiDirect.error.collectAsState()
+    val requiredPermissions = remember {
+        if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+        else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
     var permissionDenied by remember { mutableStateOf(false) }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -842,9 +838,9 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         permissionDenied = missing.isNotEmpty()
         if (missing.isEmpty()) {
             if (showOwnQr && scannedCode.isBlank()) {
-                vm.nearby.stopDiscovery()
+                vm.stopWifiDirectDiscovery()
                 vm.startSendSession()
-            } else vm.nearby.startDiscovery()
+            } else vm.discoverWifiDirect()
         }
     }
     LaunchedEffect(requiredPermissions, showOwnQr, scannedCode) {
@@ -852,16 +848,14 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         permissionDenied = missing.isNotEmpty()
         if (missing.isEmpty()) {
             if (showOwnQr && scannedCode.isBlank()) {
-                vm.nearby.stopDiscovery()
+                vm.stopWifiDirectDiscovery()
                 vm.startSendSession()
-            } else vm.nearby.startDiscovery()
+            } else vm.discoverWifiDirect()
         } else perms.launch(missing)
     }
     LaunchedEffect(scannedCode, matchingPeers, connected, connecting) {
         if (scannedCode.length == 6 && connected.isEmpty() && connecting.isEmpty()) {
-            matchingPeers.firstOrNull { it.name == "BQ Sqwad Share code $scannedCode" }?.let { peer ->
-                vm.nearby.requestConnection(peer.endpointId, peer.name)
-            }
+            matchingPeers.firstOrNull()?.let { peer -> vm.connectWifiDirect(peer.address) }
         }
     }
     LaunchedEffect(expiresAt, showOwnQr) {
@@ -884,11 +878,11 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         if (permissionDenied) {
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Nearby permission is missing")
-                    Text("Allow Bluetooth scan and connection access so this phone can find other BQ Sqwad Share devices.", style = MaterialTheme.typography.bodySmall)
+                    Text("Wi-Fi Direct permission is missing")
+                    Text("Allow Nearby devices access so this phone can discover and connect directly to another phone.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = {
                         val missing = MediaPermissions.missing(context, requiredPermissions)
-                        if (missing.isNotEmpty()) perms.launch(missing) else if (showOwnQr && scannedCode.isBlank()) vm.startSendSession() else vm.nearby.startDiscovery()
+                        if (missing.isNotEmpty()) perms.launch(missing) else if (showOwnQr && scannedCode.isBlank()) vm.startSendSession() else vm.discoverWifiDirect()
                     }) { Text("Request missing permissions") }
                     TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
                 }
@@ -899,7 +893,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Nearby discovery could not start")
                     Text(error, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { vm.nearby.startDiscovery() }) { Text("Retry discovery") }
+                    OutlinedButton(onClick = { vm.discoverWifiDirect() }) { Text("Retry discovery") }
                 }
             }
         }
@@ -1001,20 +995,18 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         }
         if (!showOwnQr && matchingPeers.isEmpty()) Text("Searching for nearby devices… Keep both devices close and Wi-Fi enabled.", modifier = Modifier.padding(vertical = 12.dp))
         Text(
-            "The session code selects a nearby receiver; nearby devices may see it, so it is not proof of identity. Compare the Nearby verification digits on both phones before accepting.",
+            "The QR code authorizes a one-time encrypted session. Scan it on the intended phone; files and chat unlock only after both devices authenticate the session.",
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(vertical = 8.dp),
         )
         matchingPeers.forEach { peer ->
-            val isConnected = peer.endpointId in connected
-            val isConnecting = peer.endpointId in connecting
+            val isConnected = wifiDirectLinkReady && connected.isNotEmpty()
+            val isConnecting = connecting.isNotEmpty()
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(
                     enabled = receiveCode.length == 6 && !isConnected && !isConnecting,
                 ) {
-                    val displayName = "BQ Sqwad Share code $receiveCode"
-                    vm.nearby.setExpectedReceiveCode(receiveCode)
-                    vm.nearby.requestConnection(peer.endpointId, displayName)
+                    vm.connectWifiDirect(peer.address)
                 },
             ) {
                 Row(
@@ -1028,7 +1020,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                             when {
                                 isConnected -> "Connected · ready to share"
                                 isConnecting -> "Connecting…"
-                                else -> "Nearby device · tap to connect"
+                                else -> "Wi-Fi Direct device · tap to connect"
                             },
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -1037,7 +1029,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                         isConnected && scannedCode.isNotBlank() -> Text("Connected · waiting for sender", color = MaterialTheme.colorScheme.primary)
                         isConnected -> TextButton(onClick = { nav.navigate("picker") }) { Text("Choose files") }
                         isConnecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                        else -> Text("Connect", color = MaterialTheme.colorScheme.primary)
+                        else -> Text(if (scannedCode.isBlank()) "Scan QR first" else "Connect", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
