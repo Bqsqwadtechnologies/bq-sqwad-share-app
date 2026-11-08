@@ -825,10 +825,8 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val expiresAt by vm.receiveExpiresAt.collectAsState()
     val advertising = wifiGroupConnected
     val advertisingError = wifiError
-    var receiveCode by remember { mutableStateOf(scannedCode) }
     var showOwnQr by remember { mutableStateOf(false) }
     var qrRemainingSeconds by remember { mutableStateOf(0L) }
-    LaunchedEffect(scannedCode) { if (scannedCode.isNotBlank()) receiveCode = scannedCode }
     val matchingPeers = peers
     val discoveryError = wifiError
     val connectionError = wifiError
@@ -978,7 +976,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             val isConnecting = connecting.isNotEmpty()
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(
-                    enabled = receiveCode.length == 6 && !isConnected && !isConnecting,
+                    enabled = scannedCode.length == 6 && !isConnected && !isConnecting,
                 ) {
                     vm.connectWifiDirect(peer.address)
                 },
@@ -1286,7 +1284,6 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
     val history by vm.history.collectAsState()
     val connected by vm.connectedPeerIds.collectAsState()
-    val peers by vm.wifiPeerList.collectAsState()
     var retryItem by remember { mutableStateOf<TransferEntity?>(null) }
     Scaffold { pad ->
         LazyColumn(Modifier.padding(pad).padding(16.dp)) {
@@ -1467,7 +1464,6 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
         ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val (freeBytes, totalBytes) = vm.storage()
     val connectedDevices by vm.connectedPeerIds.collectAsState()
-    val discoveredPeers by vm.wifiPeerList.collectAsState()
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
