@@ -377,7 +377,9 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
                                 val accepted = runCatching { vm.setScannedReceiveCode(payload) }.getOrDefault(false)
                                 if (accepted) {
-                                    // Scanning is a Receive action: return to Receive, never start a new Send session.
+                                    // Switch from the receiver's temporary group to peer discovery for the
+                                    // sender identified by this QR, then return to the existing Receive page.
+                                    vm.discoverForScannedSession()
                                     nav.popBackStack("receive", inclusive = false)
                                 } else {
                                     Toast.makeText(activity, "This is not a valid or current BQ Sqwad Share QR code.", Toast.LENGTH_LONG).show()
