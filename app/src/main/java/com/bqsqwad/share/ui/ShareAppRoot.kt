@@ -1645,10 +1645,19 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("About, legal and support", style = MaterialTheme.typography.titleMedium)
                     Text("Company information, policies and support.")
-                    TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TERMS))) }) { Text("Terms of Service") }
-                    TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY))) }) { Text("Privacy Policy") }
-                    TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:bqsqwadtechnologies@bqsqwadai.com"))) }) { Text("Email BQ Sqwad Technologies") }
-                    Button(onClick = { nav.navigate("more") }) { Text("About BQ Sqwad Share") }
+                    TextButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TERMS))) }
+                            .onFailure { Toast.makeText(ctx, "No browser is available to open the Terms of Service.", Toast.LENGTH_LONG).show() }
+                    }) { Text("Terms of Service") }
+                    TextButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY))) }
+                            .onFailure { Toast.makeText(ctx, "No browser is available to open the Privacy Policy.", Toast.LENGTH_LONG).show() }
+                    }) { Text("Privacy Policy") }
+                    TextButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:bqsqwadtechnologies@bqsqwadai.com"))) }
+                            .onFailure { Toast.makeText(ctx, "No email app is available on this device.", Toast.LENGTH_LONG).show() }
+                    }) { Text("Email BQ Sqwad Technologies") }
+                    Button(onClick = { nav.navigate("more") { launchSingleTop = true } }) { Text("About BQ Sqwad Share") }
                     if (BuildConfig.DEBUG) TextButton(onClick = { nav.navigate("debug") }) { Text(stringResource(R.string.debug_ads)) }
                 }
             }
