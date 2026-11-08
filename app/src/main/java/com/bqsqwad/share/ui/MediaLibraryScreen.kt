@@ -104,13 +104,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
         }
     }
 
-    val deleteSelectedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val deletedKeys = selectedMediaKeys.toSet()
-            media = media.filterNot { it.key in deletedKeys }
-            selectedMediaKeys.clear()
-        }
-    }
+
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
