@@ -247,6 +247,7 @@ class ShareViewModel @Inject constructor(
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(null)
         chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
@@ -267,6 +268,7 @@ class ShareViewModel @Inject constructor(
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(null)
         chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
@@ -283,6 +285,7 @@ class ShareViewModel @Inject constructor(
             scannedReceiveCode.value = ""
             receiveExpiresAt.value = 0L
             chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
             chatReadyEndpoints.value = emptySet()
             connectedPeerIds.value = emptySet()
             chatMessages.value = emptyList()
@@ -299,6 +302,7 @@ class ShareViewModel @Inject constructor(
         wifiDirect.removeGroup()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
@@ -505,6 +509,7 @@ class ShareViewModel @Inject constructor(
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(null)
         chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         incomingTransferMessage.value = message
@@ -577,6 +582,7 @@ class ShareViewModel @Inject constructor(
         scannedReceiveCode.value = code
         secureWifiCipher.set(null)
         chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
@@ -591,6 +597,7 @@ class ShareViewModel @Inject constructor(
         receiveExpiresAt.value = 0L
         sessionKey = SessionCrypto.newKey()
         chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
         chatReadyEndpoints.value = emptySet()
         connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
