@@ -327,7 +327,7 @@ class ShareViewModel @Inject constructor(
         sessionCode = ""
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
-        scanCodeCheck.value = ""
+        // Preserve the user's manually entered QR check while the scanner route is open.
         wifiDirect.removeGroup()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
