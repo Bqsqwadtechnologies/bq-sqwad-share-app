@@ -362,17 +362,31 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                             maxLines = 1,
                         )
                     }
-                    TextButton(onClick = { activePlayer.seekToPreviousMediaItem() }, enabled = activePlayer.currentMediaItem?.mediaId?.startsWith("music:") == true) { Text("‹") }
+                    TextButton(
+                        onClick = {
+                            if (activePlayer.currentMediaItem?.mediaId?.startsWith("music:") == true) activePlayer.seekToPreviousMediaItem()
+                            else playFrom(0)
+                        },
+                        enabled = media.isNotEmpty(),
+                    ) { Text("Previous") }
                     Button(
                         onClick = {
                             if (activePlayer.currentMediaItem?.mediaId?.startsWith("music:") == true) {
                                 if (activePlayer.isPlaying) activePlayer.pause() else activePlayer.play()
+                            } else {
+                                playFrom(0)
                             }
                         },
-                        enabled = activePlayer.currentMediaItem?.mediaId?.startsWith("music:") == true,
+                        enabled = media.isNotEmpty(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     ) { Text(if (isPlaying) "Pause" else "Play") }
-                    TextButton(onClick = { activePlayer.seekToNextMediaItem() }, enabled = activePlayer.currentMediaItem?.mediaId?.startsWith("music:") == true) { Text("›") }
+                    TextButton(
+                        onClick = {
+                            if (activePlayer.currentMediaItem?.mediaId?.startsWith("music:") == true) activePlayer.seekToNextMediaItem()
+                            else playFrom(0)
+                        },
+                        enabled = media.isNotEmpty(),
+                    ) { Text("Next") }
                 }
             }
         }
