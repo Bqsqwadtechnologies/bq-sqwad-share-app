@@ -100,6 +100,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -297,13 +298,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
                                 "library/{section}", "media/{kind}",
                             )
-                            val bannerEnabled = !adFree && adsAllowed && currentRoute in adVisibleRoutes && !bannerDismissed
+                            val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
+                            val bannerEnabled = !wideLayout && !adFree && adsAllowed && currentRoute in adVisibleRoutes && !bannerDismissed
                             if (bannerEnabled) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     BannerSlot(
                                         enabled = true,
                                         adUnitId = when (currentRoute) {
-                                            "history" -> AdUnits.HISTORY_BANNER
+                                            "history", "settings" -> AdUnits.HISTORY_BANNER
                                             "more" -> AdUnits.MORE_BANNER
                                             "storage-intelligence" -> AdUnits.STORAGE_BANNER
                                             else -> AdUnits.HOME_BANNER
@@ -318,17 +320,46 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                     },
                 ) { adPadding ->
+                    val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
+                    val sideNativeUnit = when (currentRoute) {
+                        "files" -> AdUnits.FILES_NATIVE
+                        "history" -> AdUnits.HISTORY_NATIVE
+                        "favorites" -> AdUnits.FAVORITES_NATIVE
+                        "device-hub" -> AdUnits.APPS_NATIVE
+                        "cleaner" -> AdUnits.PHOTOS_NATIVE
+                        "folder-transfer" -> AdUnits.VIDEOS_NATIVE
+                        "team-sharing" -> AdUnits.TEAM_NATIVE
+                        "library/{section}" -> if (backStackEntry?.arguments?.getString("section") == "apps") AdUnits.APPS_NATIVE else AdUnits.FILES_NATIVE
+                        "media/{kind}" -> when (backStackEntry?.arguments?.getString("kind")) {
+                            "photos" -> AdUnits.PHOTOS_NATIVE
+                            "videos" -> AdUnits.VIDEOS_NATIVE
+                            else -> AdUnits.MUSIC_NATIVE
+                        }
+                        else -> null
+                    }
+                    val sideBannerUnit = when (currentRoute) {
+                        "home" -> AdUnits.HOME_BANNER
+                        "settings" -> AdUnits.HISTORY_BANNER
+                        "more" -> AdUnits.MORE_BANNER
+                        "storage-intelligence" -> AdUnits.STORAGE_BANNER
+                        else -> null
+                    }
+                    val sideAdEnabled = wideLayout && !adFree && adsAllowed &&
+                        currentRoute in adVisibleRoutes && !bannerDismissed &&
+                        (sideNativeUnit != null || sideBannerUnit != null)
+                    Row(Modifier.fillMaxSize().padding(adPadding)) {
+                        Box(Modifier.weight(1f).fillMaxSize()) {
                     NavHost(
                         nav,
                         startDestination = "home",
-                        modifier = Modifier.padding(adPadding),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         composable("home") { Home(nav, vm, ads, adFree) { scope.launch { drawerState.open() } } }
                         composable("search") { SearchScreen(nav, vm) }
                         composable("clone-picker") { FilesBrowser(nav, vm, initialTab = "files", showCategoryTabs = false, showSearch = false) }
                         composable("clone-app-picker") { FilesBrowser(nav, vm, initialTab = "apps", showCategoryTabs = false, showSearch = false) }
                         composable("files") {
-                            AdSupportedBrowsePage(!adFree && adsAllowed, AdUnits.FILES_NATIVE) {
+                            AdSupportedBrowsePage(!wideLayout && !adFree && adsAllowed, AdUnits.FILES_NATIVE) {
                                 FilesBrowser(nav, vm)
                             }
                         }
@@ -354,7 +385,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         composable("library/{section}") { entry ->
                             val section = entry.arguments?.getString("section").orEmpty()
                             val unit = if (section == "apps") AdUnits.APPS_NATIVE else AdUnits.FILES_NATIVE
-                            AdSupportedBrowsePage(!adFree && adsAllowed, unit) {
+                            AdSupportedBrowsePage(!wideLayout && !adFree && adsAllowed, unit) {
                                 FilesBrowser(nav, vm, initialTab = section)
                             }
                         }
@@ -381,7 +412,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             if (biometricActivity == null) Text("Private Vault requires a compatible Android activity.")
                             else PrivateVaultScreen(biometricActivity)
                         }
-                        composable("favorites") { AdSupportedBrowsePage(!adFree && adsAllowed, AdUnits.FAVORITES_NATIVE) { Favorites(vm) } }
+                        composable("favorites") { AdSupportedBrowsePage(!wideLayout && !adFree && adsAllowed, AdUnits.FAVORITES_NATIVE) { Favorites(vm) } }
                         composable("chat") { Chat(vm) }
                         composable("team-sharing") {
                             AdSupportedBrowsePage(!adFree && adsAllowed, AdUnits.TEAM_NATIVE) {
@@ -390,6 +421,25 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                         composable("more") { More() }
                         composable("debug") { Debug(ads) }
+                    }
+                        }
+                        if (sideAdEnabled) {
+                            Column(
+                                Modifier.width(300.dp).fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.Top,
+                            ) {
+                                if (sideBannerUnit != null) {
+                                    BannerSlot(enabled = true, adUnitId = sideBannerUnit, modifier = Modifier.width(300.dp))
+                                } else if (sideNativeUnit != null) {
+                                    NativeSlot(enabled = true, adUnitId = sideNativeUnit, modifier = Modifier.width(284.dp))
+                                }
+                                IconButton(onClick = { bannerDismissed = true }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Dismiss advertisement")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -816,11 +866,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                         )
                                     }
                                 }
-                                if (!adFree && adsAllowed) {
-                                    item(span = { GridItemSpan(maxLineSpan) }) {
-                                        NativeSlot(enabled = true, adUnitId = AdUnits.HOME_NATIVE)
-                                    }
-                                }
+                                // Home uses its dedicated banner placement, not a native ad.
                             }
                         }
                     }
@@ -1154,7 +1200,7 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                 }
             }
             itemsIndexed(history, key = { _, it -> it.id }) { index, item ->
-                if (index == 6) DismissibleNativeSlot(!adFree && adsAllowed, AdUnits.HISTORY_NATIVE)
+                if (index == 6) DismissibleNativeSlot(LocalConfiguration.current.screenWidthDp < 600 && !adFree && adsAllowed, AdUnits.HISTORY_NATIVE)
                 Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(item.displayName, style = MaterialTheme.typography.titleSmall)
@@ -1868,7 +1914,6 @@ private fun Debug(ads: AdManager) {
         Text("Production placements: Home, History, Settings, More, Storage, Chat, Device Hub, Folder Transfer and Team Sharing banners; native ads for Home, Apps, History, Photos, Videos, Music, Files, Favorites and Team Sharing.")
         Text("Rewarded ad ready=${ads.rewardedLoaded}. App-open and both transfer-completion interstitial formats are preloaded when consent permits.")
         BannerSlot(adsAllowed, AdUnits.HOME_BANNER)
-        NativeSlot(adsAllowed, AdUnits.HOME_NATIVE)
     }
 }
 
