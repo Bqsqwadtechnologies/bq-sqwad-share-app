@@ -631,6 +631,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
 
 @Composable
 private fun Send(nav: NavHostController, vm: ShareViewModel) {
+    val context = LocalContext.current
     val peers by vm.nearby.peers.collectAsState()
     val connected by vm.nearby.connected.collectAsState()
     val connecting by vm.nearby.connecting.collectAsState()
@@ -651,13 +652,15 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         }
     }
     var permissionDenied by remember { mutableStateOf(false) }
-    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        val missing = requiredPermissions.filter { granted[it] != true }
+    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val missing = MediaPermissions.missing(context, requiredPermissions)
         permissionDenied = missing.isNotEmpty()
         if (missing.isEmpty()) vm.nearby.startDiscovery()
     }
-    LaunchedEffect(Unit) {
-        perms.launch(requiredPermissions)
+    LaunchedEffect(requiredPermissions) {
+        val missing = MediaPermissions.missing(context, requiredPermissions)
+        permissionDenied = missing.isNotEmpty()
+        if (missing.isEmpty()) vm.nearby.startDiscovery() else perms.launch(missing)
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text(stringResource(R.string.looking), style = MaterialTheme.typography.titleLarge)
@@ -667,7 +670,11 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Nearby permission is missing")
                     Text("Allow Bluetooth scan and connection access so this phone can find other BQ Sqwad Share devices.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { perms.launch(requiredPermissions) }) { Text("Grant permissions and retry") }
+                    OutlinedButton(onClick = {
+                        val missing = MediaPermissions.missing(context, requiredPermissions)
+                        if (missing.isNotEmpty()) perms.launch(missing) else vm.nearby.startDiscovery()
+                    }) { Text("Request missing permissions") }
+                    TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
                 }
             }
         }
@@ -809,13 +816,15 @@ private fun Receive(vm: ShareViewModel) {
             arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
         }
     }
-    val receivePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        nearbyPermissionsGranted = requiredReceivePermissions.all { result[it] == true }
+    val receivePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
         if (nearbyPermissionsGranted) vm.startReceiveSession()
-        else Toast.makeText(context, "Nearby permissions are required to receive files.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, "Allow the requested nearby-device permissions to receive files.", Toast.LENGTH_LONG).show()
     }
-    LaunchedEffect(Unit) {
-        receivePermissions.launch(requiredReceivePermissions)
+    LaunchedEffect(requiredReceivePermissions) {
+        nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
+        if (nearbyPermissionsGranted) vm.startReceiveSession()
+        else receivePermissions.launch(MediaPermissions.missing(context, requiredReceivePermissions))
     }
     DisposableEffect(Unit) {
         onDispose { vm.stopReceiveSession() }
@@ -835,6 +844,21 @@ private fun Receive(vm: ShareViewModel) {
     val payload = if (code.isNotBlank()) "bqsqwad://share?code=$code&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.show_qr), style = MaterialTheme.typography.titleLarge)
+        if (!nearbyPermissionsGranted) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Nearby permissions are needed to receive files.")
+                    Button(onClick = {
+                        val missing = MediaPermissions.missing(context, requiredReceivePermissions)
+                        if (missing.isNotEmpty()) receivePermissions.launch(missing) else {
+                            nearbyPermissionsGranted = true
+                            vm.startReceiveSession()
+                        }
+                    }) { Text("Request missing permissions") }
+                    TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
+                }
+            }
+        }
         if (connecting.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Row(
