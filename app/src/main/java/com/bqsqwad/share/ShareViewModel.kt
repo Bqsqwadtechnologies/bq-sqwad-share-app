@@ -168,9 +168,14 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             wifiDirect.linkReady.collect { ready ->
                 if (!ready) {
+                    val wasAuthenticated = chatSessionReady.value
                     connectedPeerIds.value = emptySet()
                     chatReadyEndpoints.value = emptySet()
                     chatSessionReady.value = false
+                    val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
+                    if (!wasAuthenticated || group == null) {
+                        secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
+                    }
                 } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
                     ensureWifiCipher()
                     sendChatHello(wifiPeerId)
