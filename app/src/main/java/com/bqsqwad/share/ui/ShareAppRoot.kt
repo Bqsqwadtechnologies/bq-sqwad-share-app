@@ -565,7 +565,6 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
         }
     }
-}
 
 @Composable
 private fun Send(nav: NavHostController, vm: ShareViewModel) {
