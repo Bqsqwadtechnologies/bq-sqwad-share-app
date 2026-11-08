@@ -192,7 +192,7 @@ class WifiDirectTransport @Inject constructor(
 
     fun removeGroup() {
         if (closed.get()) return
-        manager.removeGroup(channel, listener("Could not close the Wi-Fi Direct group."))
+        runCatching { manager.removeGroup(channel, listener("Could not close the Wi-Fi Direct group.")) }
         closeLink()
         closeServer()
         _linkReady.value = false
