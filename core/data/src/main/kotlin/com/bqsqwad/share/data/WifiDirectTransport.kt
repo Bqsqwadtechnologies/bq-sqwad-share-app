@@ -17,8 +17,14 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -68,6 +74,10 @@ class WifiDirectTransport @Inject constructor(
     private val receiverRegistered = AtomicBoolean(false)
     private val lock = Any()
     private val readMutex = Mutex()
+    private val channelScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val readerRunning = AtomicBoolean(false)
+    private val _incomingMessages = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
+    val incomingMessages: SharedFlow<ByteArray> = _incomingMessages
 
     private val _peers = MutableStateFlow<List<Peer>>(emptyList())
     val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
@@ -236,6 +246,7 @@ class WifiDirectTransport @Inject constructor(
                                 _linkReady.value = true
                                 _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
                                 _error.value = null
+                                startMessageReader()
                                 return@execute
                             } catch (e: Exception) {
                                 failure = e
@@ -310,6 +321,7 @@ class WifiDirectTransport @Inject constructor(
             _linkReady.value = true
             _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
             _error.value = null
+            startMessageReader()
         } catch (failure: IOException) {
             runCatching { socket.close() }
             _error.value = failure.message ?: "Could not open the peer connection."
@@ -339,6 +351,7 @@ class WifiDirectTransport @Inject constructor(
                 }
                 _linkReady.value = true
                 _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
+                startMessageReader()
             }
         } catch (failure: Exception) {
             runCatching { socket.close() }
@@ -356,6 +369,28 @@ class WifiDirectTransport @Inject constructor(
             link.output.writeByte(type)
             link.output.write(payload)
             link.output.flush()
+        }
+    }
+
+    suspend fun sendMessage(payload: ByteArray) {
+        sendFrame(MESSAGE_FRAME_TYPE, payload)
+    }
+
+    private fun startMessageReader() {
+        if (!readerRunning.compareAndSet(false, true)) return
+        channelScope.launch {
+            try {
+                while (!closed.get() && _linkReady.value) {
+                    val (type, payload) = readFrame()
+                    if (type != MESSAGE_FRAME_TYPE) throw IOException("Unexpected Wi-Fi Direct application frame type.")
+                    check(_incomingMessages.tryEmit(payload)) { "Wi-Fi Direct receive queue is full." }
+                }
+            } catch (_: IOException) {
+                // A disconnect closes the active socket; the connection state is updated by readFrame.
+            } finally {
+                readerRunning.set(false)
+                if (!closed.get() && _linkReady.value) startMessageReader()
+            }
         }
     }
 
@@ -405,12 +440,14 @@ class WifiDirectTransport @Inject constructor(
         receiver = null
         receiverRegistered.set(false)
         _connectionStage.value = ConnectionStage.IDLE
+        channelScope.cancel()
         executor.shutdownNow()
     }
 
     companion object {
         const val PORT = 39_417
         const val MAX_FRAME_BYTES = 1024 * 1024
+        private const val MESSAGE_FRAME_TYPE = 1
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val SOCKET_TIMEOUT_MS = 60_000
     }
