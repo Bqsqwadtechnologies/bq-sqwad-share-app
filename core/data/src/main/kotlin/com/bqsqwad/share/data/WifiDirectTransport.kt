@@ -66,8 +66,8 @@ class WifiDirectTransport @Inject constructor(
         override fun close() { runCatching { socket.close() } }
     }
 
-    private val manager = context.getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
-    private val channel = manager.initialize(context, Looper.getMainLooper(), null)
+    private val manager = context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
+    private val channel = manager?.initialize(context, Looper.getMainLooper(), null)
     private val executor: ExecutorService = Executors.newCachedThreadPool()
     private val closed = AtomicBoolean(false)
     private val receiverRegistered = AtomicBoolean(false)
@@ -97,6 +97,12 @@ class WifiDirectTransport @Inject constructor(
     @Volatile private var activeLink: Link? = null
     @Volatile private var receiver: BroadcastReceiver? = null
 
+    private fun p2pManager(): WifiP2pManager =
+        manager ?: throw IllegalStateException("This Android device does not provide Wi-Fi Direct.")
+
+    private fun p2pChannel(): WifiP2pManager.Channel =
+        channel ?: throw IllegalStateException("Wi-Fi Direct could not initialize on this device.")
+
     private fun hasWifiPermission(): Boolean {
         val nearby = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED
@@ -107,6 +113,7 @@ class WifiDirectTransport @Inject constructor(
 
     private fun checkAvailable() {
         check(!closed.get()) { "Wi-Fi Direct transport is closed." }
+        check(manager != null && channel != null) { "This device does not support Wi-Fi Direct." }
         check(hasWifiPermission()) { "Grant Nearby devices permission to use Wi-Fi Direct." }
     }
 
@@ -159,12 +166,12 @@ class WifiDirectTransport @Inject constructor(
         register()
         _error.value = null
         _connectionStage.value = ConnectionStage.DISCOVERING
-        manager.discoverPeers(channel, listener("Wi-Fi Direct discovery could not start."))
+        p2pManager().discoverPeers(p2pChannel(), listener("Wi-Fi Direct discovery could not start."))
     }
 
     fun stopDiscovery() {
         if (!closed.get()) runCatching {
-            manager.stopPeerDiscovery(channel, listener("Could not stop discovery."))
+            p2pManager().stopPeerDiscovery(p2pChannel(), listener("Could not stop discovery."))
         }
     }
 
@@ -176,7 +183,7 @@ class WifiDirectTransport @Inject constructor(
         register()
         stopDiscovery()
         _connectionStage.value = ConnectionStage.CONNECTING
-        manager.connect(channel, WifiP2pConfig().apply {
+        p2pManager().connect(p2pChannel(), WifiP2pConfig().apply {
             this.deviceAddress = deviceAddress
             groupOwnerIntent = 0
         }, listener("Could not request the Wi-Fi Direct connection."))
@@ -187,12 +194,12 @@ class WifiDirectTransport @Inject constructor(
         register()
         stopDiscovery()
         _connectionStage.value = ConnectionStage.CONNECTING
-        manager.createGroup(channel, listener("Could not create a Wi-Fi Direct group."))
+        p2pManager().createGroup(p2pChannel(), listener("Could not create a Wi-Fi Direct group."))
     }
 
     fun removeGroup() {
         if (closed.get()) return
-        runCatching { manager.removeGroup(channel, listener("Could not close the Wi-Fi Direct group.")) }
+        runCatching { p2pManager().removeGroup(p2pChannel(), listener("Could not close the Wi-Fi Direct group.")) }
         _connected.value = false
         _groupInfo.value = null
         _connectionStage.value = ConnectionStage.IDLE
@@ -209,7 +216,7 @@ class WifiDirectTransport @Inject constructor(
 
     private fun requestPeers() {
         if (!hasWifiPermission() || closed.get()) return
-        manager.requestPeers(channel) { list: WifiP2pDeviceList ->
+        p2pManager().requestPeers(p2pChannel()) { list: WifiP2pDeviceList ->
             _peers.value = list.deviceList.map { device: WifiP2pDevice ->
                 Peer(device.deviceAddress, device.deviceName.ifBlank { "Nearby device" }, device.status)
             }.sortedBy { it.name.lowercase() }
@@ -218,7 +225,7 @@ class WifiDirectTransport @Inject constructor(
 
     private fun requestConnectionInfo() {
         if (!hasWifiPermission() || closed.get()) return
-        manager.requestConnectionInfo(channel) { info ->
+        p2pManager().requestConnectionInfo(p2pChannel()) { info ->
             _groupInfo.value = info
             _connected.value = info.groupFormed
             _connectionStage.value = if (info.groupFormed) ConnectionStage.GROUP_CONNECTED else ConnectionStage.CONNECTING
