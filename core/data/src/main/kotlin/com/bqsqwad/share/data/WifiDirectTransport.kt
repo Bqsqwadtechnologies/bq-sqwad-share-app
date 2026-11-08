@@ -73,6 +73,7 @@ class WifiDirectTransport @Inject constructor(
     private val _linkReady = MutableStateFlow(false)
     val linkReady: StateFlow<Boolean> = _linkReady.asStateFlow()
     private val clientConnectPending = AtomicBoolean(false)
+    private val serverStarting = AtomicBoolean(false)
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -229,24 +230,42 @@ class WifiDirectTransport @Inject constructor(
 
     private fun startAccepting() {
         synchronized(lock) {
-            if (server?.isClosed == false) return
+            if (server?.isClosed == false || !serverStarting.compareAndSet(false, true)) return
             executor.execute {
                 try {
+                    if (closed.get()) return@execute
                     val listener = ServerSocket().apply {
                         reuseAddress = true
                         bind(InetSocketAddress(PORT))
                     }
-                    server = listener
+                    synchronized(lock) {
+                        if (closed.get()) {
+                            runCatching { listener.close() }
+                            return@execute
+                        }
+                        server = listener
+                    }
                     while (!closed.get() && !listener.isClosed) {
                         val socket = listener.accept().apply {
                             tcpNoDelay = true
                             keepAlive = true
                             soTimeout = SOCKET_TIMEOUT_MS
                         }
-                        executor.execute { adopt(socket) }
+                        // Wi-Fi Direct currently exposes one active peer link. Do not let
+                        // a second socket silently replace an in-use transfer connection.
+                        val alreadyConnected = synchronized(lock) {
+                            activeLink?.socket?.let { it.isConnected && !it.isClosed } == true
+                        }
+                        if (alreadyConnected) {
+                            runCatching { socket.close() }
+                        } else {
+                            adopt(socket)
+                        }
                     }
                 } catch (failure: IOException) {
                     if (!closed.get()) _error.value = failure.message ?: "Wi-Fi Direct listener stopped."
+                } finally {
+                    serverStarting.set(false)
                 }
             }
         }
