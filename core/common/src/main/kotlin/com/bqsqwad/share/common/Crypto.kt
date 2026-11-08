@@ -58,7 +58,7 @@ object SessionCrypto {
  * AAD binds each ciphertext to its monotonically increasing sequence number. Each
  * direction has its own counter; repeated, skipped, or reordered records are rejected.
  */
-class SecureSessionCipher(private val key: SecretKey) {
+class SecureSessionCipher(private val key: SecretKey, private val isGroupOwner: Boolean) {
     private var sendSequence = 0L
     private var receiveSequence = 0L
 
@@ -70,7 +70,7 @@ class SecureSessionCipher(private val key: SecretKey) {
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
-        cipher.updateAAD(sequenceBytes)
+        cipher.updateAAD(sequenceBytes + byteArrayOf(if (isGroupOwner) 0 else 1))
         val encrypted = cipher.doFinal(plain)
         return sequenceBytes + nonce + encrypted
     }
@@ -86,7 +86,7 @@ class SecureSessionCipher(private val key: SecretKey) {
         val sequenceBytes = java.nio.ByteBuffer.allocate(8).putLong(sequence).array()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
-        cipher.updateAAD(sequenceBytes)
+        cipher.updateAAD(sequenceBytes + byteArrayOf(if (isGroupOwner) 1 else 0))
         val plain = cipher.doFinal(encrypted)
         receiveSequence++
         return plain
