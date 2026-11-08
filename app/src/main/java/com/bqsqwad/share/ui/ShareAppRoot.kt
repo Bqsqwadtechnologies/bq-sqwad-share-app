@@ -1352,6 +1352,9 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        BrandLogo(Modifier.size(56.dp), "BQ Sqwad Share app logo")
+                    }
                     Text("Appearance", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("light", "dark").forEach { mode ->

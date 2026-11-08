@@ -6,7 +6,7 @@ import android.provider.MediaStore
 import android.os.Environment
 import java.util.Locale
 
-data class ShareAppItem(val label: String, val packageName: String, val apkPaths: List<String>)
+data class ShareAppItem(val label: String, val packageName: String, val apkPaths: List<String>, val isSystem: Boolean = false)
 
 data class ShareMediaItem(
     val key: String,
@@ -19,14 +19,13 @@ data class ShareMediaItem(
 )
 
 object MediaRepository {
-    fun loadApps(context: Context, systemOnly: Boolean): List<ShareAppItem> {
+    fun loadApps(context: Context): List<ShareAppItem> {
         val pm = context.packageManager
         val launcher = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(launcher, 0).mapNotNull { info ->
             val appInfo = info.activityInfo?.applicationInfo ?: return@mapNotNull null
             val isSystem = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-            if (isSystem != systemOnly) return@mapNotNull null
-            ShareAppItem(info.loadLabel(pm).toString(), appInfo.packageName, (listOfNotNull(appInfo.sourceDir) + appInfo.splitSourceDirs.orEmpty()).distinct())
+            ShareAppItem(info.loadLabel(pm).toString(), appInfo.packageName, (listOfNotNull(appInfo.sourceDir) + appInfo.splitSourceDirs.orEmpty()).distinct(), isSystem)
         }.distinctBy { it.packageName }.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
 
