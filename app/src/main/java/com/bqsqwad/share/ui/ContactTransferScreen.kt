@@ -109,6 +109,7 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
         if (!granted) {
             Text("Allow contact access to choose contacts.")
             Button(onClick = { permission.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow contacts") }
+            TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Settings") }
         } else {
             OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search contacts") })
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
