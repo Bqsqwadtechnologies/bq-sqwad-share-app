@@ -46,6 +46,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicLong
@@ -145,6 +147,7 @@ class ShareViewModel @Inject constructor(
     private val wifiPeerId = "wifi-direct-peer"
     private val secureWifiCipher = java.util.concurrent.atomic.AtomicReference<SecureSessionCipher?>(null)
     private val wifiIncomingFrames = MutableSharedFlow<ByteArray>(extraBufferCapacity = 128)
+    private val wifiSendMutex = Mutex()
     val connectedPeerIds = MutableStateFlow<Set<String>>(emptySet())
     val wifiPeerList = wifiDirect.peers
     private val outgoingPayloadRecords = java.util.concurrent.ConcurrentHashMap<Long, TransferEntity>()
@@ -444,9 +447,7 @@ class ShareViewModel @Inject constructor(
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
         nearby.setExpectedReceiveCode(next)
-        nearby.startAdvertising("BQ Sqwad Share code $next")
-        wifiDirect.removeGroup()
-        wifiDirect.createGroup()
+        viewModelScope.launch { wifiDirect.removeGroup(); delay(500L); wifiDirect.createGroup() }
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to receive nearby files", 0L, 0L, complete = false)
@@ -467,9 +468,7 @@ class ShareViewModel @Inject constructor(
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
         nearby.setExpectedReceiveCode(next)
-        nearby.startAdvertising("BQ Sqwad Share code $next")
-        wifiDirect.removeGroup()
-        wifiDirect.createGroup()
+        viewModelScope.launch { wifiDirect.removeGroup(); delay(500L); wifiDirect.createGroup() }
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to send to a nearby receiver", 0L, 0L, complete = false)
@@ -691,7 +690,7 @@ class ShareViewModel @Inject constructor(
 
     private suspend fun sendWifiDirectBytes(bytes: ByteArray) {
         val cipher = secureWifiCipher.get() ?: throw IllegalStateException("Secure QR pairing is not ready.")
-        wifiDirect.sendMessage(cipher.encrypt(bytes))
+        wifiSendMutex.withLock { wifiDirect.sendMessage(cipher.encrypt(bytes)) }
     }
 
     private fun sendWifiDirectBytesAsync(bytes: ByteArray) {
@@ -732,6 +731,7 @@ class ShareViewModel @Inject constructor(
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
+        receiveExpiresAt.value = expires
         wifiDirect.discover()
         if (wifiDirect.linkReady.value) sendChatHello(wifiPeerId)
         return true
@@ -740,6 +740,8 @@ class ShareViewModel @Inject constructor(
     fun clearScannedChatSession() {
         nearby.setExpectedReceiveCode("")
         secureWifiCipher.set(null)
+        scannedReceiveCode.value = ""
+        receiveExpiresAt.value = 0L
         sessionKey = SessionCrypto.newKey()
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
@@ -977,7 +979,7 @@ class ShareViewModel @Inject constructor(
         val waiter = async(start = CoroutineStart.UNDISPATCHED) {
             awaitTransferControl(endpointId, expectedType, transferId, expectedOffset)
         }
-        sendWifiDirectBytesAsync(bytes)
+        sendWifiDirectBytes(bytes)
         waiter.await()
     }
 
@@ -1245,7 +1247,7 @@ class ShareViewModel @Inject constructor(
         private const val MIN_RECEIVE_FREE_BYTES = 128L * 1024L * 1024L
         private const val PROGRESS_PERSIST_INTERVAL_BYTES = 1024L * 1024L
         private const val NOTIFICATION_UPDATE_INTERVAL_MS = 750L
-        private const val NEARBY_BYTES_CHUNK_SIZE = 28 * 1024
+        private const val NEARBY_BYTES_CHUNK_SIZE = 256 * 1024
     }
 
 
