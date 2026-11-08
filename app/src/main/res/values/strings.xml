@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">BQ Sqwad Share</string>
     <string name="company">BQ Sqwad Technologies</string>
-    <string name="tagline">Send files to nearby phones. No account. No mobile data.</string>
+    <string name="tagline">Share files directly over Wi-Fi Direct. No account. No mobile data.</string>
     <string name="send">Send</string>
     <string name="receive">Receive</string>
     <string name="history">History</string>
@@ -10,8 +10,8 @@
     <string name="storage">On this phone</string>
     <string name="recent">Recent transfers</string>
     <string name="empty_recent">Nothing sent or received yet.</string>
-    <string name="looking">Looking for nearby phones</string>
-    <string name="qr_help">Share the QR code or six-digit session code with the intended nearby person. Nearby devices may see the session code; compare the connection verification digits on both phones before accepting.</string>
+    <string name="looking">Find Wi-Fi Direct phones</string>
+    <string name="qr_help">Share this one-time QR code with the intended phone. It contains the encrypted session key and expires automatically.</string>
     <string name="accept_title">Accept this connection?</string>
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>
@@ -27,7 +27,7 @@
     <string name="files">Files</string>
     <string name="clipboard">Clipboard text</string>
     <string name="group_send">Group send</string>
-    <string name="chat">Nearby chat</string>
+    <string name="chat">Wi-Fi Direct chat</string>
     <string name="clone">Phone clone</string>
     <string name="computer">Share to a computer</string>
     <string name="cleaner">Storage cleaner</string>
@@ -37,7 +37,7 @@
     <string name="age_body">We do not direct this app at children. Confirm you are 13 or older to continue. Files never leave the phones you connect.</string>
     <string name="age_confirm">I am 13 or older</string>
     <string name="perm_title">Permissions we ask for</string>
-    <string name="perm_body">Nearby Wi-Fi and Bluetooth find phones in the room. Camera is only for scanning a QR code. Notifications tell you when a transfer finishes. We ask only when you use that feature.</string>
+    <string name="perm_body">Wi-Fi Direct finds compatible phones nearby for local encrypted transfers. Camera is only for scanning a pairing QR code. Notifications tell you when a transfer finishes. We ask only when you use that feature.</string>
     <string name="continue_label">Continue</string>
     <string name="privacy_note">Transfers stay between devices. We never upload your files to a BQ Sqwad server.</string>
     <string name="ad_free">Watch a short video for 24 hours without ads</string>
