@@ -352,7 +352,9 @@ class WifiDirectTransport @Inject constructor(
         val ready = group ?: throw IllegalStateException("Wi-Fi Direct started, but its group information is unavailable.")
         requestConnectionInfo()
         acquireWifiLock()
-        HostCredentials(ready.networkName, ready.passphrase, thisDeviceAddress)
+        val ownerAddress = runCatching { ready.owner?.deviceAddress.orEmpty() }.getOrDefault("")
+            .takeIf { it.isNotBlank() } ?: thisDeviceAddress
+        HostCredentials(ready.networkName, ready.passphrase, ownerAddress)
     }
 
     suspend fun join(target: JoinTarget): Boolean = withContext(Dispatchers.IO) {
