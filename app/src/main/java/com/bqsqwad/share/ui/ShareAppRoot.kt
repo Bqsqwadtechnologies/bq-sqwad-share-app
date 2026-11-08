@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
@@ -158,7 +159,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
     val incomingTransfers by vm.incomingTransferCount.collectAsState()
     var historyAdTrackingReady by remember { mutableStateOf(false) }
     val previousAdTransferStates = remember { mutableMapOf<Long, String>() }
-    LaunchedEffect(adHistory, adsAllowed, settings?.adFreeUntil) {
+    LaunchedEffect(adHistory, adsAllowed, settings?.adFreeUntil, incomingTransfers) {
         if (!historyAdTrackingReady) {
             adHistory.forEach { previousAdTransferStates[it.id] = it.status }
             historyAdTrackingReady = true
@@ -171,7 +172,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                     (previous != null || item.createdAt >= System.currentTimeMillis() - 120_000L)
                 ) {
                     delay(2_000L)
-                    ads.showTransferComplete(activity, item.displayName.startsWith("outgoing-folder-", ignoreCase = true))
+                    val stillSafeToShow = adsAllowed &&
+                        (settings?.adFreeUntil ?: 0L) <= System.currentTimeMillis() &&
+                        incomingTransfers == 0 &&
+                        adHistory.none { it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") } &&
+                        !activity.isFinishing && !activity.isDestroyed
+                    if (stillSafeToShow) {
+                        ads.showTransferComplete(activity, item.displayName.startsWith("outgoing-folder-", ignoreCase = true))
+                    }
                 }
                 previousAdTransferStates[item.id] = item.status
             }
@@ -880,7 +888,12 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                         )
                                     }
                                 }
-                                // Home uses its dedicated banner placement, not a native ad.
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    DismissibleNativeSlot(
+                                        showAd = !adFree && adsAllowed,
+                                        adUnitId = AdUnits.HOME_NATIVE,
+                                    )
+                                }
                             }
                         }
                     }
@@ -895,8 +908,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
             }
         }
-        // Keep the Home transfer entry points and app grid completely ad-free.
-        // Ads on this screen previously reduced the usable touch area on compact phones.
+        // Home's native placement is appended after the installed-app grid so it never
+        // overlays app icons or blocks the Home page from opening.
     }
 
 @Composable
