@@ -100,7 +100,7 @@ class ShareViewModel @Inject constructor(
     }
 
     fun stopWifiDirectDiscovery() { wifiDirect.stopDiscovery() }
-    fun disconnectWifiDirect() { wifiDirect.removeGroup() }
+    fun disconnectWifiDirect() { stopReceiveSession() }
 
     val settings = store.settings
     private val settingsState = store.settings.stateIn(
