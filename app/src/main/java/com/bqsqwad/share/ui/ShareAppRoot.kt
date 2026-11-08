@@ -1031,7 +1031,6 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
                         })
                     }
                 }
-                if (!adFree && adsAllowed) NativeSlot(true, AdUnits.APPS_NATIVE)
             }
             "clip" -> {
                 var text by remember { mutableStateOf("") }
