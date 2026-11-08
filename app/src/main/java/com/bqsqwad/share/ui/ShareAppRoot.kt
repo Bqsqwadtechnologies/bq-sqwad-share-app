@@ -1795,8 +1795,8 @@ private fun Debug(ads: AdManager) {
     Column(Modifier.padding(16.dp)) {
         Text(stringResource(R.string.debug_ads), style = MaterialTheme.typography.titleLarge)
         Text("consent=${ads.consentResolved} canRequest=${adsAllowed}")
-        Text("Banners: Home, History, More and Storage. Native ads: Home, History, Apps, Photos, Videos, Music, Files and Favorites. Rewarded: Ad-Free and Premium.")
-        Text("Rewarded ad ready=${ads.rewardedLoaded}. Transfer interstitial and app-open formats are reserved and are not requested or displayed.")
+        Text("Production placements: Home, History, Settings, More, Storage, Chat, Device Hub, Folder Transfer and Team Sharing banners; native ads for Home, Apps, History, Photos, Videos, Music, Files, Favorites and Team Sharing.")
+        Text("Rewarded ad ready=${ads.rewardedLoaded}. App-open and both transfer-completion interstitial formats are preloaded when consent permits.")
         BannerSlot(adsAllowed, AdUnits.HOME_BANNER)
         NativeSlot(adsAllowed, AdUnits.HOME_NATIVE)
     }
