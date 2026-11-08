@@ -89,8 +89,13 @@ class TransferService : Service() {
                 .putExtra(EXTRA_PROGRESS, progress)
                 .putExtra(EXTRA_COMPLETE, complete)
                 .putExtra(EXTRA_SHOW_COMPLETE, showCompletionNotification)
-            if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent)
-            else context.startService(intent)
+            // Android 12+ may reject a foreground-service start when the app is no longer
+            // eligible to start one from the background. Never let that platform exception
+            // terminate the app while a transfer is finishing in the background.
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent)
+                else context.startService(intent)
+            }
         }
     }
 }

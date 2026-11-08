@@ -1429,7 +1429,10 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.unlock_premium))
                     }
-                    TextButton(onClick = { ads.privacyOptions(activity) }) { Text(stringResource(R.string.privacy_options)) }
+                    TextButton(onClick = {
+                        runCatching { ads.privacyOptions(activity) }
+                            .onFailure { Toast.makeText(ctx, "Privacy options are not available right now.", Toast.LENGTH_LONG).show() }
+                    }) { Text(stringResource(R.string.privacy_options)) }
                 }
             }
         }
