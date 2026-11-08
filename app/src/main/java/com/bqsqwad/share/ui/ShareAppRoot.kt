@@ -176,7 +176,10 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
         }
     }
     LaunchedEffect(settings?.ageConfirmed) {
-        if (settings?.ageConfirmed == true) ads.startConsent(activity) {}
+        if (settings?.ageConfirmed == true) {
+            // A consent SDK startup failure must not take down the main activity.
+            runCatching { ads.startConsent(activity) {} }
+        }
     }
     val dark = settings?.themeMode == "dark"
     val systemHaptics = LocalHapticFeedback.current
@@ -624,13 +627,21 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val outgoingCount = transferHistory.count { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
 
     LaunchedEffect(showSystemApps) {
-        installedApps = withContext(Dispatchers.IO) {
-            MediaRepository.loadApps(context)
-                .filter { it.isSystem == showSystemApps }
-                .distinctBy { it.packageName }
-                .sortedBy { it.label.lowercase() }
+        try {
+            installedApps = withContext(Dispatchers.IO) {
+                MediaRepository.loadApps(context)
+                    .filter { it.isSystem == showSystemApps }
+                    .distinctBy { it.packageName }
+                    .sortedBy { it.label.lowercase() }
+            }
+            selectedApps = emptySet()
+        } catch (failure: kotlinx.coroutines.CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            installedApps = emptyList()
+            selectedApps = emptySet()
+            Toast.makeText(context, "Installed apps could not be loaded on this device.", Toast.LENGTH_LONG).show()
         }
-        selectedApps = emptySet()
     }
 
     Column(Modifier.fillMaxSize()) {
