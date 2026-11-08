@@ -194,9 +194,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE")
             }
             LaunchedEffect(currentRoute, adsAllowed, adFree, hasActiveTransfers) {
-                if (currentRoute == "home" && adsAllowed && !adFree && !hasActiveTransfers) {
-                    ads.showAppOpenIfReady(activity)
-                }
+                ads.setAppOpenAllowed(currentRoute == "home" && adsAllowed && !adFree && !hasActiveTransfers)
             }
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
