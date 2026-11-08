@@ -219,6 +219,12 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
             var bannerDismissed by remember(currentRoute) { mutableStateOf(false) }
+            // Ads are limited to browsing/information pages; connection and transfer flows stay clear.
+            val adVisibleRoutes = setOf(
+                "home", "search", "files", "history", "settings", "favorites", "storage-intelligence", "more",
+                "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
+                "library/{section}", "media/{kind}",
+            )
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
@@ -293,11 +299,6 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             GlobalMusicBar()
                             // Keep ads on browsing/information pages only. Never show them
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
-                            val adVisibleRoutes = setOf(
-                                "home", "files", "history", "settings", "favorites", "storage-intelligence", "more",
-                                "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
-                                "library/{section}", "media/{kind}",
-                            )
                             val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
                             val bannerEnabled = !wideLayout && !adFree && adsAllowed && currentRoute in adVisibleRoutes && !bannerDismissed
                             if (bannerEnabled) {
@@ -322,7 +323,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 ) { adPadding ->
                     val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
                     val sideNativeUnit = when (currentRoute) {
-                        "files" -> AdUnits.FILES_NATIVE
+                        "search", "files" -> AdUnits.FILES_NATIVE
+                        "chat" -> AdUnits.MUSIC_NATIVE
                         "history" -> AdUnits.HISTORY_NATIVE
                         "favorites" -> AdUnits.FAVORITES_NATIVE
                         "device-hub" -> AdUnits.APPS_NATIVE
@@ -396,7 +398,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 "videos" -> AdUnits.VIDEOS_NATIVE
                                 else -> AdUnits.MUSIC_NATIVE
                             }
-                            AdSupportedBrowsePage(!adFree && adsAllowed, unit) {
+                            AdSupportedBrowsePage(!wideLayout && !adFree && adsAllowed, unit) {
                                 MediaLibraryScreen(initialKind = kind, nav = nav, vm = vm)
                             }
                         }
@@ -415,7 +417,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         composable("favorites") { AdSupportedBrowsePage(!wideLayout && !adFree && adsAllowed, AdUnits.FAVORITES_NATIVE) { Favorites(vm) } }
                         composable("chat") { Chat(vm) }
                         composable("team-sharing") {
-                            AdSupportedBrowsePage(!adFree && adsAllowed, AdUnits.TEAM_NATIVE) {
+                            AdSupportedBrowsePage(!wideLayout && !adFree && adsAllowed, AdUnits.TEAM_NATIVE) {
                                 TeamSharingScreen(vm)
                             }
                         }
