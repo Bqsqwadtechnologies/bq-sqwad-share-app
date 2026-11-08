@@ -80,9 +80,6 @@ class ShareViewModel @Inject constructor(
         }
     }
 
-    /** QR v2 carries the complete connection target; peer discovery is no longer needed. */
-    fun discoverForScannedSession() = Unit
-
     fun connectWifiDirect(deviceAddress: String) {
         wifiDirectActionError.value = null
         runCatching { wifiDirect.connect(deviceAddress) }.onFailure {
