@@ -257,6 +257,8 @@ class ShareViewModel @Inject constructor(
     }
 
     fun startReceiveSession() {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         incomingTransferMessage.value = ""
         val previous = sessionCode
         var next = SessionCrypto.sixDigitCode()
@@ -278,6 +280,8 @@ class ShareViewModel @Inject constructor(
             }
 
     fun startSendSession() {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         incomingTransferMessage.value = ""
         val previous = sessionCode
         var next = SessionCrypto.sixDigitCode()
@@ -299,6 +303,8 @@ class ShareViewModel @Inject constructor(
             }
 
     fun expireReceiveSessionIfNeeded(now: Long = System.currentTimeMillis()) {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         if (receiveExpiresAt.value > 0L && now >= receiveExpiresAt.value) {
             sessionCode = ""
             scannedReceiveCode.value = ""
@@ -315,6 +321,8 @@ class ShareViewModel @Inject constructor(
     }
 
     fun stopReceiveSession() {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         sessionCode = ""
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
@@ -594,6 +602,8 @@ class ShareViewModel @Inject constructor(
     }
 
     fun setScannedReceiveCode(payload: String): Boolean {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         val uri = runCatching { Uri.parse(payload) }.getOrNull() ?: return false
         if (uri.scheme != "bqsqwad") return false
         val code = uri.getQueryParameter("code") ?: return false
@@ -617,6 +627,8 @@ class ShareViewModel @Inject constructor(
     }
 
     fun clearScannedChatSession() {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
         receiveExpiresAt.value = 0L
