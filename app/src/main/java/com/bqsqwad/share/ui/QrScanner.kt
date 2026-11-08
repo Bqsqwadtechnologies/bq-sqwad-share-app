@@ -185,10 +185,11 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
                                                     }.getOrNull()
                                                     val code = parsed?.first
                                                     val expires = parsed?.second ?: 0L
-                                                    val validPayload = code?.length == 6 &&
+                                                    val validPayload = !code.isNullOrBlank() &&
+                                                        code.length == 6 &&
                                                         code.all(Char::isDigit) &&
                                                         expires > System.currentTimeMillis() &&
-                                                        parsed.third
+                                                        parsed?.third == true
                                                     if (validPayload) {
                                                         if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
                                                             error = "Connection code does not match this QR. Check the code and scan again."
