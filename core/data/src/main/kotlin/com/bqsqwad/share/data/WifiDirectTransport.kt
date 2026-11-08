@@ -485,7 +485,7 @@ class WifiDirectTransport @Inject constructor(
         runCatching { externalNetworkCallback?.let { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
         externalNetworkCallback = null
         externalLink.set(false)
-        runCatching { p2pManager().removeGroup(p2pChannel(), listener("Could not close the Wi-Fi Direct group.")) }
+        runCatching { p2pManager().removeGroup(p2pChannel(), quietListener()) }
         _connected.value = false
         _groupInfo.value = null
         _connectionStage.value = ConnectionStage.IDLE
