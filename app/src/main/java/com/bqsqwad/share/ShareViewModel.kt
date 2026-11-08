@@ -135,6 +135,10 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { resumableReceiver.cleanupExpired() }
             val transferRows = dao.observeAll().first()
+            // A process restart means the local browser-share server is gone.
+            // Remove its temporary staged copies so interrupted sessions cannot
+            // accumulate large files in the app cache across launches.
+            runCatching { File(context.cacheDir, "web-share").deleteRecursively() }
             FileUtilities.cleanupOrphanedOutgoingFiles(
                 context.cacheDir,
                 transferRows.mapNotNull { it.localPath }.toSet(),
