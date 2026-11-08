@@ -996,7 +996,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(peer.name, style = MaterialTheme.typography.titleSmall)
-                            Text(if (isConnecting) "Connecting…" else "Wi-Fi Direct device · tap to connect", style = MaterialTheme.typography.bodySmall)
+                            Text(if (isConnecting) "Connecting…" else "Wi-Fi Direct · ${peer.address}", style = MaterialTheme.typography.bodySmall)
                         }
                         if (isConnecting) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         else Text(if (scannedCode.isBlank()) "Scan QR first" else "Connect", color = MaterialTheme.colorScheme.primary)
