@@ -395,7 +395,7 @@ class WifiDirectTransport @Inject constructor(
                     if (type != MESSAGE_FRAME_TYPE) throw IOException("Unexpected Wi-Fi Direct application frame type.")
                     _incomingMessages.emit(payload)
                 }
-            } catch (_: IOException) {
+            } catch (failure: IOException) {
                 // readFrame closes malformed or disconnected links; reject an unexpected frame type too.
                 if (_linkReady.value) closeLink()
             } finally {
