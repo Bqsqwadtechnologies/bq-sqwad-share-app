@@ -642,6 +642,7 @@ private fun receivedActionLabel(context: Context, item: TransferEntity): String 
         return if (installed) "Installed" else "Install"
     }
     return when {
+        item.localPath?.let { it.substringAfterLast('.', "").equals("vcf", true) } == true || item.mime.contains("vcard", true) -> "Add contact"
         item.mime.startsWith("video/") -> "Watch"
         item.mime.startsWith("image/") -> "View"
         item.mime.startsWith("audio/") -> "Play"
@@ -678,7 +679,11 @@ internal fun openReceivedFile(context: Context, item: TransferEntity) {
             }
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val mime = item.mime.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: if (file.extension.equals("apk", true)) "application/vnd.android.package-archive" else "*/*"
+        val mime = when {
+            file.extension.equals("vcf", true) -> "text/x-vcard"
+            item.mime.contains("vcard", true) -> item.mime
+            else -> item.mime.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: if (file.extension.equals("apk", true)) "application/vnd.android.package-archive" else "*/*"
+        }
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(intent, "Open with"))
