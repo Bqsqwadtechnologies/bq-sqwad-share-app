@@ -207,8 +207,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
         } else if (!settings.ageConfirmed) {
             AgeGate { vm.confirmAge() }
         } else {
-            val nav = rememberNavController()
             OneTimePermissionRequest()
+            val nav = rememberNavController()
             val adFree = settings.adFreeUntil > System.currentTimeMillis()
             val backStackEntry by nav.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
