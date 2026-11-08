@@ -364,6 +364,7 @@ class WifiDirectTransport @Inject constructor(
         _joinStatus.value = ""
         removeGroup()
         delay(250L)
+        stopDiscovery()
         if (target.hostIps.isNotEmpty() && isOnWifiLan()) {
             _joinStatus.value = "Connecting over your Wi-Fi network..."
             for (ip in target.hostIps) {
