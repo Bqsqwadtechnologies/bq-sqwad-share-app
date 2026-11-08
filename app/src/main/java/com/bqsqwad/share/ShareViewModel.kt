@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bqsqwad.share.common.FileKind
 import com.bqsqwad.share.common.SessionCrypto
+import com.bqsqwad.share.common.SecureSessionCipher
 import com.bqsqwad.share.common.TransferProtocol
 import com.bqsqwad.share.common.ResumableFileReceiver
 import com.bqsqwad.share.common.folderFor
@@ -31,6 +32,7 @@ import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -140,6 +142,11 @@ class ShareViewModel @Inject constructor(
     val chatReadyEndpoints = MutableStateFlow<Set<String>>(emptySet())
     val chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val chatMagic = "BQCH".toByteArray(Charsets.US_ASCII)
+    private val wifiPeerId = "wifi-direct-peer"
+    private val secureWifiCipher = java.util.concurrent.atomic.AtomicReference<SecureSessionCipher?>(null)
+    private val wifiIncomingFrames = MutableSharedFlow<ByteArray>(extraBufferCapacity = 128)
+    val connectedPeerIds = MutableStateFlow<Set<String>>(emptySet())
+    val wifiPeerList = wifiDirect.peers
     private val outgoingPayloadRecords = java.util.concurrent.ConcurrentHashMap<Long, TransferEntity>()
     private val outgoingPayloadIds = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private val pendingOutgoingQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferEntity>()
