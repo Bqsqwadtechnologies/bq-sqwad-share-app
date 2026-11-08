@@ -854,7 +854,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         } else perms.launch(missing)
     }
     LaunchedEffect(scannedCode, matchingPeers, connected, connecting) {
-        if (scannedCode.length == 6 && connected.isEmpty() && connecting.isEmpty()) {
+        if (scannedCode.length == 6 && connected.isEmpty() && connecting.isEmpty() && wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DISCOVERING) {
             matchingPeers.firstOrNull()?.let { peer -> vm.connectWifiDirect(peer.address) }
         }
     }
@@ -1218,7 +1218,7 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
     val queued by vm.pendingUris.collectAsState()
     val queuedLocal by vm.pendingLocalFiles.collectAsState()
     val autoSend by vm.autoSendPending.collectAsState()
-    val connected by vm.nearby.connected.collectAsState()
+    val connected by vm.connectedPeerIds.collectAsState()
     var confirmGroupSend by remember { mutableStateOf(false) }
     LaunchedEffect(connected, queued, queuedLocal, autoSend) {
         val endpointId = connected.firstOrNull()
@@ -1312,8 +1312,8 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
 private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
     val history by vm.history.collectAsState()
-    val connected by vm.nearby.connected.collectAsState()
-    val peers by vm.nearby.peers.collectAsState()
+    val connected by vm.connectedPeerIds.collectAsState()
+    val peers by vm.wifiPeerList.collectAsState()
     var retryItem by remember { mutableStateOf<TransferEntity?>(null) }
     Scaffold { pad ->
         LazyColumn(Modifier.padding(pad).padding(16.dp)) {
@@ -1365,7 +1365,7 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                         Text("No devices are connected. Connect to the intended receiver first.")
                     } else {
                         connected.forEach { endpointId ->
-                            val label = peers.firstOrNull { it.endpointId == endpointId }?.name ?: "Nearby device " + endpointId.take(6)
+                            val label = "Wi-Fi Direct device"
                             TextButton(onClick = {
                                 vm.retryTransfer(item, endpointId)
                                 retryItem = null
@@ -1493,8 +1493,8 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
     val hasNotificationPermission = android.os.Build.VERSION.SDK_INT < 33 ||
         ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val (freeBytes, totalBytes) = vm.storage()
-    val connectedDevices by vm.nearby.connected.collectAsState()
-    val discoveredPeers by vm.nearby.peers.collectAsState()
+    val connectedDevices by vm.connectedPeerIds.collectAsState()
+    val discoveredPeers by vm.wifiPeerList.collectAsState()
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1535,7 +1535,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
                         Text("No devices are connected.")
                     } else {
                         connectedDevices.forEach { endpointId ->
-                            val deviceName = discoveredPeers.firstOrNull { it.endpointId == endpointId }?.name ?: "Nearby device"
+                            val deviceName = "Wi-Fi Direct device"
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1939,7 +1939,7 @@ private fun Favorites(vm: ShareViewModel) {
 @Composable
 private fun Chat(vm: ShareViewModel) {
     var text by remember { mutableStateOf("") }
-    val connected by vm.nearby.connected.collectAsState()
+    val connected by vm.connectedPeerIds.collectAsState()
     val chatReady by vm.chatReadyEndpoints.collectAsState()
     val messages by vm.chatMessages.collectAsState()
     Column(
