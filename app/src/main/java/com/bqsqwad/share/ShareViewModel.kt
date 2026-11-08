@@ -180,7 +180,7 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             wifiDirect.linkReady.collect { ready ->
                 if (!ready) {
-                    val wasAuthenticated = chatSessionReady.value
+                    val wasAuthenticated = sessionWasAuthenticated.get() || chatSessionReady.value
                     connectedPeerIds.value = emptySet()
                     chatReadyEndpoints.value = emptySet()
                     chatSessionReady.value = false
@@ -193,6 +193,15 @@ class ShareViewModel @Inject constructor(
                 } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
                     ensureWifiCipher()
                     sendChatHello(wifiPeerId)
+                }
+            }
+        }
+        viewModelScope.launch {
+            wifiDirect.groupInfo.collect { group ->
+                if (group == null && sessionWasAuthenticated.get() &&
+                    receiveExpiresAt.value > System.currentTimeMillis()
+                ) {
+                    invalidateWifiSession("The Wi-Fi Direct group ended. Generate a new QR code to start a fresh secure session.")
                 }
             }
         }
