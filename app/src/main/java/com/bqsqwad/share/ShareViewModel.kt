@@ -183,14 +183,12 @@ class ShareViewModel @Inject constructor(
                 if (!ready) {
                     pairingTimeoutJob?.cancel()
                     pairingTimeoutJob = null
-                    val wasAuthenticated = sessionWasAuthenticated.get() || chatSessionReady.value
                     connectedPeerIds.value = emptySet()
                     chatReadyEndpoints.value = emptySet()
                     chatSessionReady.value = false
                     val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
-                    if (!wasAuthenticated) {
-                        secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
-                    }
+                    // A TCP reconnect starts a fresh ordered record stream on both peers.
+                    secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
                 } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
                     ensureWifiCipher()
                     sendChatHello(wifiPeerId)
