@@ -12,7 +12,7 @@ class ShareApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
             runCatching {
                 java.io.File(filesDir, "last_crash.txt")
-                    .writeText("${System.currentTimeMillis()} ${thread.name}\\n${failure.stackTraceToString()}")
+                    .writeText("${System.currentTimeMillis()} ${thread.name}\n${failure.stackTraceToString()}")
             }
             previous?.uncaughtException(thread, failure)
         }
