@@ -28,13 +28,62 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
     val activePeers = peers.filter { it.endpointId in connected }
     val nearbyPeers = peers.filterNot { it.endpointId in connected }
     val savedDevices by vm.trustedDeviceHistory.collectAsState()
+    val wifiPeers by vm.wifiDirect.peers.collectAsState()
+    val wifiConnected by vm.wifiDirect.connected.collectAsState()
+    val wifiError by vm.wifiDirect.error.collectAsState()
+    val wifiActionError by vm.wifiDirectActionError.collectAsState()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Device Hub", style = MaterialTheme.typography.headlineSmall)
-        Text("Manage devices connected to this phone. Pairing still requires the six-digit receive code.")
+        Text("Manage devices and test native Android Wi-Fi Direct connections.")
+
+        Text("Wi-Fi Direct · native Android", style = MaterialTheme.typography.titleMedium)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (wifiConnected) "Wi-Fi Direct group connected" else "Not connected")
+                Text(
+                    "This tests native peer discovery and Wi-Fi Direct group connection. File transfer and chat still use the existing Nearby session until the secure Wi-Fi Direct data protocol is integrated.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::discoverWifiDirect) { Text("Find devices") }
+                    OutlinedButton(onClick = vm::createWifiDirectGroup, enabled = !wifiConnected) {
+                        Text("Create group")
+                    }
+                }
+                if (wifiConnected) {
+                    OutlinedButton(onClick = vm::disconnectWifiDirect) { Text("Disconnect Wi-Fi Direct") }
+                } else {
+                    OutlinedButton(onClick = vm::stopWifiDirectDiscovery) { Text("Stop discovery") }
+                }
+                (wifiActionError ?: wifiError)?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                wifiPeers.forEach { peer ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(peer.name, style = MaterialTheme.typography.titleSmall)
+                            Text(peer.address, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(
+                            onClick = { vm.connectWifiDirect(peer.address) },
+                            enabled = !wifiConnected,
+                        ) { Text("Connect") }
+                    }
+                }
+                if (wifiPeers.isEmpty()) {
+                    Text("No Wi-Fi Direct peers yet. Keep Wi-Fi enabled on both phones and tap Find devices.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Text("Nearby Connections · current transfer session", style = MaterialTheme.typography.titleMedium)
         Text("Connected devices · ${connected.size}", style = MaterialTheme.typography.titleMedium)
         if (activePeers.isEmpty()) {
             Card(Modifier.fillMaxWidth()) {
@@ -53,7 +102,7 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(peer.name, style = MaterialTheme.typography.titleSmall)
-                                Text("Connected · nearby session", style = MaterialTheme.typography.bodySmall)
+                                Text("Connected · current Nearby session", style = MaterialTheme.typography.bodySmall)
                                 if (peer.trusted) {
                                     Text("Trusted device · saved", style = MaterialTheme.typography.labelSmall)
                                     OutlinedButton(onClick = { peer.stableIdentity?.let(vm::untrustDevice) }) { Text("Remove trust") }
@@ -102,6 +151,6 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
                 }
             }
         }
-        Text("Trusted identities are exchanged over Nearby and saved on this device. Trust is never granted automatically; approve each device here.", style = MaterialTheme.typography.bodySmall)
+        Text("Trusted identities are currently exchanged over the existing Nearby session. Wi-Fi Direct connections are not yet used for sensitive transfers.", style = MaterialTheme.typography.bodySmall)
     }
 }
