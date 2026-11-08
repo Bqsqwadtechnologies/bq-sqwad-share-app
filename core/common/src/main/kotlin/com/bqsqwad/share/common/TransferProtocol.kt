@@ -9,7 +9,8 @@ import javax.crypto.SecretKey
 /**
  * Frame: magic(4)='BQSF' | version(1)=1 | type(1) | flags(2) | bodyLen(4) | body
  * Types: HELLO=1 OFFER=2 ACCEPT=3 CHUNK=4 ACK=5 COMPLETE=6 CANCEL=7 RESUME=8
- * CHUNK body: fileId(4) | offset(8) | length(4) | sha256(32) | data
+ * Legacy chunk body: fileId(4) | offset(8) | length(4) | sha256(32) | data
+ * Resumable chunk body: transferId | offset(8) | length(4) | sha256(32) | data
  */
 object TransferProtocol {
     const val MAGIC = 0x42515346
