@@ -30,6 +30,7 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
     val savedDevices by vm.trustedDeviceHistory.collectAsState()
     val wifiPeers by vm.wifiDirect.peers.collectAsState()
     val wifiConnected by vm.wifiDirect.connected.collectAsState()
+    val wifiLinkReady by vm.wifiDirect.linkReady.collectAsState()
     val wifiError by vm.wifiDirect.error.collectAsState()
     val wifiActionError by vm.wifiDirectActionError.collectAsState()
 
@@ -43,9 +44,9 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
         Text("Wi-Fi Direct · native Android", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (wifiConnected) "Wi-Fi Direct group connected" else "Not connected")
+                Text(when { wifiLinkReady -> "Wi-Fi Direct data channel ready"; wifiConnected -> "Wi-Fi Direct group connected · opening data channel…"; else -> "Not connected" })
                 Text(
-                    "This tests native peer discovery and Wi-Fi Direct group connection. File transfer and chat still use the existing Nearby session until the secure Wi-Fi Direct data protocol is integrated.",
+                    "Native peer discovery, group negotiation and TCP data-channel setup are now connected. The existing Nearby-based Send, Receive and chat flows have not yet been switched to this channel.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
