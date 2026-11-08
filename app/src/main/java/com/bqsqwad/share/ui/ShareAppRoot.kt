@@ -895,14 +895,19 @@ private fun Receive(vm: ShareViewModel) {
             arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
         }
     }
+    fun startReceivingSafely() {
+        runCatching { vm.startReceiveSession() }.onFailure {
+            Toast.makeText(context, "Could not start receiving. Check Nearby permissions and try again.", Toast.LENGTH_LONG).show()
+        }
+    }
     val receivePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
-        if (nearbyPermissionsGranted) vm.startReceiveSession()
+        if (nearbyPermissionsGranted) startReceivingSafely()
         else Toast.makeText(context, "Allow the requested nearby-device permissions to receive files.", Toast.LENGTH_LONG).show()
     }
     LaunchedEffect(requiredReceivePermissions) {
         nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
-        if (nearbyPermissionsGranted) vm.startReceiveSession()
+        if (nearbyPermissionsGranted) startReceivingSafely()
         else receivePermissions.launch(MediaPermissions.missing(context, requiredReceivePermissions))
     }
     DisposableEffect(Unit) {
@@ -931,7 +936,7 @@ private fun Receive(vm: ShareViewModel) {
                         val missing = MediaPermissions.missing(context, requiredReceivePermissions)
                         if (missing.isNotEmpty()) receivePermissions.launch(missing) else {
                             nearbyPermissionsGranted = true
-                            vm.startReceiveSession()
+                            startReceivingSafely()
                         }
                     }) { Text("Request missing permissions") }
                     TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
@@ -993,7 +998,18 @@ private fun Receive(vm: ShareViewModel) {
                 )
             }
             Text(stringResource(R.string.qr_help))
-            Text("${stringResource(R.string.manual_code)}: $code", style = MaterialTheme.typography.headlineSmall)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text("${stringResource(R.string.manual_code)}: $code", style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share receive code", code))
+                    Toast.makeText(context, "Receive code copied.", Toast.LENGTH_SHORT).show()
+                }) { Text("Copy") }
+            }
             Text("Code expires in %02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60))
         } else {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -1008,7 +1024,7 @@ private fun Receive(vm: ShareViewModel) {
             }
         }
         if (nearbyPermissionsGranted) {
-            Button(onClick = { vm.startReceiveSession() }) {
+            Button(onClick = { startReceivingSafely() }) {
                 Text(if (advertisingError != null) "Retry receive setup" else if (code.isBlank()) "Generate new code" else "Regenerate code")
             }
         } else {
