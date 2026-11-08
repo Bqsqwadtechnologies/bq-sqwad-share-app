@@ -143,7 +143,7 @@ class ShareViewModel @Inject constructor(
     val wifiPeerList = wifiDirect.peers
     private val pendingOutgoingQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferEntity>()
     private val pumpingQueue = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val maxConcurrentPayloads = 1
+    private val maxConcurrentTransfers = 1
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -686,7 +686,7 @@ class ShareViewModel @Inject constructor(
         if (!pumpingQueue.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                while (activeResumableTransfers.size < maxConcurrentPayloads) {
+                while (activeResumableTransfers.size < maxConcurrentTransfers) {
                     val connectedNow = connectedPeerIds.value
                     val next = pendingOutgoingQueue.firstOrNull { it.peerName in connectedNow } ?: break
                     if (!pendingOutgoingQueue.remove(next)) continue
@@ -706,7 +706,7 @@ class ShareViewModel @Inject constructor(
                 }
             } finally {
                 pumpingQueue.set(false)
-                if (activeResumableTransfers.size < maxConcurrentPayloads &&
+                if (activeResumableTransfers.size < maxConcurrentTransfers &&
                     pendingOutgoingQueue.any { it.peerName in connectedPeerIds.value }
                 ) pumpOutgoingQueue()
             }
