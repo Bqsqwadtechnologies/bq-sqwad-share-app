@@ -804,11 +804,13 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val matchingPeers = peers
     val discoveryError by vm.nearby.discoveryError.collectAsState()
     val connectionError by vm.nearby.connectionError.collectAsState()
-    val requiredPermissions = remember {
+    val requiredPermissions = remember(showOwnQr) {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
-            arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.NEARBY_WIFI_DEVICES)
+            if (showOwnQr) arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_ADVERTISE, android.Manifest.permission.NEARBY_WIFI_DEVICES)
+            else arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.NEARBY_WIFI_DEVICES)
         } else if (android.os.Build.VERSION.SDK_INT >= 31) {
-            arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
+            if (showOwnQr) arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_ADVERTISE)
+            else arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
         } else {
             arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
         }
@@ -865,7 +867,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                     Text("Allow Bluetooth scan and connection access so this phone can find other BQ Sqwad Share devices.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = {
                         val missing = MediaPermissions.missing(context, requiredPermissions)
-                        if (missing.isNotEmpty()) perms.launch(missing) else vm.nearby.startDiscovery()
+                        if (missing.isNotEmpty()) perms.launch(missing) else if (showOwnQr && scannedCode.isBlank()) vm.startSendSession() else vm.nearby.startDiscovery()
                     }) { Text("Request missing permissions") }
                     TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
                 }
@@ -1015,7 +1017,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                 }
             }
         }
-        if (scannedCode.isBlank()) {
+        if (scannedCode.isBlank() && !showOwnQr) {
             Button(onClick = { nav.navigate("scan") }, modifier = Modifier.height(48.dp)) { Text("Scan a receiver QR code") }
             OutlinedButton(
                 onClick = {
