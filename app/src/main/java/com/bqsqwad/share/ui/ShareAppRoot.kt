@@ -39,7 +39,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
@@ -321,7 +320,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                     },
                 ) { adPadding ->
-                    val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
+                    val wideLayout = LocalConfiguration.current.screenWidthDp >= 720
                     val sideNativeUnit = when (currentRoute) {
                         "search", "files" -> AdUnits.FILES_NATIVE
                         "chat" -> AdUnits.MUSIC_NATIVE
@@ -1202,7 +1201,7 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                 }
             }
             itemsIndexed(history, key = { _, it -> it.id }) { index, item ->
-                if (index == 6) DismissibleNativeSlot(LocalConfiguration.current.screenWidthDp < 600 && !adFree && adsAllowed, AdUnits.HISTORY_NATIVE)
+                if (index == 6) DismissibleNativeSlot(LocalConfiguration.current.screenWidthDp < 720 && !adFree && adsAllowed, AdUnits.HISTORY_NATIVE)
                 Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(item.displayName, style = MaterialTheme.typography.titleSmall)
