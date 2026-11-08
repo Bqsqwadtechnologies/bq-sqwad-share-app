@@ -129,10 +129,20 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
         }
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                permissionGranted = hasMediaPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(kind) {
         selectedPhoto = null
         permissionGranted = hasMediaPermission()
-        if (!permissionGranted) requestMediaPermissions()
     }
 
     LaunchedEffect(permissionGranted, kind) {
