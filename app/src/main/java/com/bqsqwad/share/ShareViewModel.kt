@@ -17,7 +17,6 @@ import com.bqsqwad.share.common.TransferProtocol
 import com.bqsqwad.share.common.ResumableFileReceiver
 import com.bqsqwad.share.common.folderFor
 import com.bqsqwad.share.common.kindForMime
-import com.bqsqwad.share.data.NearbyTransport
 import com.bqsqwad.share.data.WifiDirectTransport
 import com.bqsqwad.share.data.SettingsStore
 import com.bqsqwad.share.data.UserSettings
@@ -25,10 +24,7 @@ import com.bqsqwad.share.data.TransferDao
 import com.bqsqwad.share.files.FileUtilities
 import com.bqsqwad.share.data.TransferEntity
 import com.bqsqwad.share.data.WebShareServer
-import com.bqsqwad.share.domain.Peer
 import com.bqsqwad.share.transfer.TransferService
-import com.google.android.gms.nearby.connection.Payload
-import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +66,6 @@ class ShareViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: TransferDao,
     private val store: SettingsStore,
-    val nearby: NearbyTransport,
     val wifiDirect: WifiDirectTransport,
 ) : ViewModel() {
     val wifiDirectActionError = MutableStateFlow<String?>(null)
@@ -150,16 +145,12 @@ class ShareViewModel @Inject constructor(
     private val wifiSendMutex = Mutex()
     val connectedPeerIds = MutableStateFlow<Set<String>>(emptySet())
     val wifiPeerList = wifiDirect.peers
-    private val outgoingPayloadRecords = java.util.concurrent.ConcurrentHashMap<Long, TransferEntity>()
-    private val outgoingPayloadIds = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private val pendingOutgoingQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferEntity>()
     private val pumpingQueue = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val maxConcurrentPayloads = 3
+    private val maxConcurrentPayloads = 1
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val incomingTransferEndpoints = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val activeNearbyPayloadIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
-    private val activeIncomingPayloadIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
     private val lastTransferNotificationAt = java.util.concurrent.atomic.AtomicLong(0L)
     private val resumableReceiver by lazy { ResumableFileReceiver(File(context.filesDir, "resumable-incoming")) }
@@ -206,223 +197,7 @@ class ShareViewModel @Inject constructor(
                 .filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED") }
                 .forEach { dao.update(it.copy(status = "WAITING_FOR_DEVICE")) }
         }
-        viewModelScope.launch {
-            var previousConnected = emptySet<String>()
-            nearby.connected.collect { connected ->
-                val newlyConnected = connected - previousConnected
-                val disconnected = previousConnected - connected
-                chatReadyEndpoints.value = chatReadyEndpoints.value.intersect(connected)
-                if (chatSessionReady.value) newlyConnected.forEach(::sendChatHello)
-                disconnected.forEach { endpointId ->
-                    incomingTransferEndpoints.entries
-                        .filter { it.value == endpointId }
-                        .map { it.key }
-                        .forEach { transferId ->
-                            incomingTransferEndpoints.remove(transferId)
-                            incomingTransferMimes.remove(transferId)
-                        incomingTransferCount.value = maxOf(activeIncomingPayloadIds.size, incomingTransferMimes.size)
-                        }
-                }
-                previousConnected = connected
-                updateTransferServiceIfIdle()
-                if (connected.isNotEmpty()) {
-                    val waiting = dao.observeAll().first().filter {
-                        it.direction.equals("SEND", true) && it.status == "WAITING_FOR_DEVICE" && it.peerName in connected
-                    }
-                    waiting.forEach { row ->
-                        if (activeResumableTransfers[row.id] == null && pendingOutgoingQueue.none { it.id == row.id }) {
-                            val queued = row.copy(status = "QUEUED")
-                            dao.update(queued)
-                            pendingOutgoingQueue.add(queued)
-                        }
-                    }
-                }
-                pumpOutgoingQueue()
-            }
-        }
-        viewModelScope.launch {
-            nearby.progress.collect { progress ->
-                if (progress.status == PayloadTransferUpdate.Status.IN_PROGRESS) {
-                    activeNearbyPayloadIds.add(progress.payloadId)
-                    if (outgoingPayloadRecords.containsKey(progress.payloadId)) activeIncomingPayloadIds.remove(progress.payloadId)
-                    else activeIncomingPayloadIds.add(progress.payloadId)
-                    incomingTransferCount.value = maxOf(activeIncomingPayloadIds.size, incomingTransferMimes.size)
-                    outgoingPayloadRecords[progress.payloadId]?.let { outgoing ->
-                        viewModelScope.launch {
-                            dao.update(
-                                outgoing.copy(
-                                    status = "SENDING",
-                                    bytesDone = progress.bytes.coerceIn(0L, outgoing.bytes),
-                                ),
-                            )
-                        }
-                    }
-                } else {
-                    activeNearbyPayloadIds.remove(progress.payloadId)
-                    activeIncomingPayloadIds.remove(progress.payloadId)
-                    incomingTransferCount.value = maxOf(activeIncomingPayloadIds.size, incomingTransferMimes.size)
-                    val outgoing = outgoingPayloadRecords.remove(progress.payloadId)
-                    if (outgoing != null) {
-                        outgoingPayloadIds.remove(outgoing.id)
 
-                        val succeeded = progress.status == PayloadTransferUpdate.Status.SUCCESS
-                        viewModelScope.launch {
-                            dao.update(
-                                outgoing.copy(
-                                    status = when (progress.status) {
-                                        PayloadTransferUpdate.Status.SUCCESS -> "DONE"
-                                        PayloadTransferUpdate.Status.CANCELED -> "CANCELLED"
-                                        else -> "FAILED"
-                                    },
-                                    bytesDone = if (succeeded) outgoing.bytes else progress.bytes.coerceAtLeast(0L),
-                                ),
-                            )
-                        }
-                        if (succeeded) {
-                            outgoing.localPath?.let { path ->
-                                val file = File(path)
-                                if (file.name.startsWith("outgoing-")) runCatching { file.delete() }
-                            }
-                        }
-                    }
-                    pumpOutgoingQueue()
-                }
-                val outgoingCount = outgoingPayloadRecords.size + activeResumableTransfers.size
-                val incomingCount = maxOf(activeIncomingPayloadIds.size, incomingTransferMimes.size)
-                val activeTransfer = outgoingCount > 0 || incomingCount > 0 ||
-                    activeNearbyPayloadIds.isNotEmpty() ||
-                    pendingOutgoingQueue.any { it.peerName in connectedPeerIds.value }
-                val complete = !activeTransfer && receiveExpiresAt.value == 0L
-                val directions = buildList {
-                    if (outgoingCount > 0) add("Sending $outgoingCount")
-                    if (incomingCount > 0) add("Receiving $incomingCount")
-                }
-                val text = if (directions.isNotEmpty()) directions.joinToString(" · ") + " item(s)" else "Ready to receive nearby files"
-                val now = SystemClock.elapsedRealtime()
-                val shouldUpdateNotification = !transferServiceActive.get() || complete ||
-                    now - lastTransferNotificationAt.get() >= NOTIFICATION_UPDATE_INTERVAL_MS
-                if (shouldUpdateNotification) {
-                    lastTransferNotificationAt.set(now)
-                    if (complete) {
-                        if (transferServiceActive.compareAndSet(true, false)) {
-                            TransferService.update(context, "Transfers complete", 0L, 0L, true, notificationsEnabled.value)
-                        }
-                    } else {
-                        transferServiceActive.set(true)
-                        TransferService.update(context, text, 0L, 0L, false)
-                    }
-                }
-            }
-        }
-        // Use (endpoint, payload ID) as the key: multiple peers can independently
-        // allocate the same numeric Nearby payload ID.
-        val pendingIncoming = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, File>()
-        val incomingManifests = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, TransferProtocol.FileManifest>()
-        val completedIncoming = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<String, Long>>()
-        val nonFilePayloads = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<String, Long>>()
-
-        fun scheduleMissingManifestTimeout(key: Pair<String, Long>) {
-            viewModelScope.launch {
-                delay(15_000)
-                if (completedIncoming.contains(key) && !incomingManifests.containsKey(key)) {
-                    pendingIncoming.remove(key)?.let { file -> withContext(Dispatchers.IO) { runCatching { file.delete() } } }
-                    completedIncoming.remove(key)
-                    incomingTransferMessage.value =
-                        "A received file was not saved because sender verification data was missing. Update both devices and retry."
-                }
-            }
-        }
-
-        fun persistCompletedPayload(key: Pair<String, Long>) {
-            val incomingFile = pendingIncoming.remove(key) ?: return
-            val manifest = incomingManifests.remove(key) ?: run {
-                pendingIncoming[key] = incomingFile
-                return
-            }
-            completedIncoming.remove(key)
-            val endpointId = key.first
-            viewModelScope.launch {
-                try {
-                    val receivedName = withContext(Dispatchers.IO) {
-                        require(incomingFile.length() == manifest.size) {
-                            "The received file size does not match the sender's manifest."
-                        }
-                        val expectedHash = manifest.sha256.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                        require(FileUtilities.sha256(incomingFile).equals(expectedHash, ignoreCase = true)) {
-                            "The received file failed the sender's SHA-256 integrity check."
-                        }
-                        val name = FileUtilities.safeFileName(manifest.name)
-                        val mime = manifest.mime
-                        val kind = kindForMime(mime, name)
-                        val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, folderFor(kind))
-                        val destination = FileUtilities.copyToUniqueDestination(incomingFile, directory, name)
-                        record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
-                        destination.name
-                    }
-                    incomingTransferMessage.value = "Received and verified: $receivedName"
-                } catch (failure: Exception) {
-                    incomingTransferMessage.value = failure.message?.takeIf { it.contains("integrity", true) || it.contains("manifest", true) }
-                        ?: "The transfer finished, but this file could not be saved. Check available storage and try again."
-                } finally {
-                    // Nearby's temporary payload file is no longer needed after the app-owned copy.
-                    withContext(Dispatchers.IO) { runCatching { incomingFile.delete() } }
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            nearby.payloads.collect { event ->
-                val payload = event.payload
-                val key = event.endpointId to payload.id
-                when (payload.type) {
-                    Payload.Type.BYTES -> {
-                        nonFilePayloads.add(key)
-                        val bytes = payload.asBytes()
-                        if (bytes != null && handleResumableFrame(event.endpointId, bytes)) return@collect
-                        if (bytes != null && handleChatPayload(event.endpointId, bytes)) return@collect
-                        val manifest = bytes?.let { data ->
-                            runCatching { TransferProtocol.parseFileManifest(data) }.getOrNull()
-                        }
-                        if (manifest != null) {
-                            val manifestKey = event.endpointId to manifest.filePayloadId
-                            incomingManifests[manifestKey] = manifest
-                            if (pendingIncoming.containsKey(manifestKey) && completedIncoming.contains(manifestKey)) {
-                                persistCompletedPayload(manifestKey)
-                            }
-                        }
-                    }
-                    Payload.Type.FILE -> {
-                        val incomingFile = runCatching { payload.asFile()?.asJavaFile() }.getOrNull() ?: return@collect
-                        pendingIncoming[key] = incomingFile
-                        if (completedIncoming.contains(key)) {
-                            if (incomingManifests.containsKey(key)) persistCompletedPayload(key)
-                            else scheduleMissingManifestTimeout(key)
-                        }
-                    }
-                    else -> nonFilePayloads.add(key)
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            nearby.progress.collect { event ->
-                incomingTransferCount.value = incomingTransferMimes.size
-                val key = event.endpointId to event.payloadId
-                if (event.status == PayloadTransferUpdate.Status.SUCCESS) {
-                    if (nonFilePayloads.remove(key)) return@collect
-                    if (pendingIncoming.containsKey(key) && incomingManifests.containsKey(key)) {
-                        persistCompletedPayload(key)
-                    } else {
-                        completedIncoming.add(key)
-                        scheduleMissingManifestTimeout(key)
-                    }
-                } else if (event.status != PayloadTransferUpdate.Status.IN_PROGRESS) {
-                    pendingIncoming.remove(key)?.let { file -> runCatching { file.delete() } }
-                    incomingManifests.remove(key)
-                    completedIncoming.remove(key)
-                }
-            }
-        }
     }
 
     var web: WebShareServer? = null
@@ -439,14 +214,12 @@ class ShareViewModel @Inject constructor(
         var next = SessionCrypto.sixDigitCode()
         while (next == previous) next = SessionCrypto.sixDigitCode()
         sessionCode = next
-        nearby.stopAdvertising()
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(SecureSessionCipher(sessionKey))
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        nearby.setExpectedReceiveCode(next)
         viewModelScope.launch { wifiDirect.removeGroup(); delay(500L); wifiDirect.createGroup() }
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
@@ -460,14 +233,12 @@ class ShareViewModel @Inject constructor(
         var next = SessionCrypto.sixDigitCode()
         while (next == previous) next = SessionCrypto.sixDigitCode()
         sessionCode = next
-        nearby.stopAdvertising()
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(SecureSessionCipher(sessionKey))
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        nearby.setExpectedReceiveCode(next)
         viewModelScope.launch { wifiDirect.removeGroup(); delay(500L); wifiDirect.createGroup() }
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
@@ -482,19 +253,15 @@ class ShareViewModel @Inject constructor(
             chatSessionReady.value = false
             chatReadyEndpoints.value = emptySet()
             chatMessages.value = emptyList()
-            nearby.setExpectedReceiveCode("")
-            secureWifiCipher.set(null)
+                secureWifiCipher.set(null)
             wifiDirect.removeGroup()
-            nearby.stopAdvertising()
-            updateTransferServiceIfIdle()
+                updateTransferServiceIfIdle()
         }
     }
 
     fun stopReceiveSession() {
-        nearby.setExpectedReceiveCode("")
         secureWifiCipher.set(null)
         wifiDirect.removeGroup()
-        nearby.stopAdvertising()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
@@ -514,8 +281,7 @@ class ShareViewModel @Inject constructor(
     }
     fun premiumDay() = viewModelScope.launch { store.grantPremium(System.currentTimeMillis() + 86_400_000L) }
     fun block(name: String) = viewModelScope.launch { store.block(name) }
-    fun trustDevice(endpointId: String) = viewModelScope.launch { nearby.trustDevice(endpointId) }
-    fun untrustDevice(identity: String) = viewModelScope.launch { nearby.untrustDevice(identity) }
+    fun untrustDevice(identity: String) = viewModelScope.launch { store.untrustDevice(identity) }
     fun nickname(id: String, name: String) = viewModelScope.launch { store.setNickname(id, name) }
     fun clearHistory() = viewModelScope.launch { dao.clear() }
     fun moveToDeleted(item: TransferEntity) = viewModelScope.launch { dao.update(item.copy(status = "DELETED")) }
@@ -686,8 +452,6 @@ class ShareViewModel @Inject constructor(
         File(context.cacheDir, "web-share").deleteRecursively()
     }
 
-    fun peers(): List<Peer> = nearby.peers.value
-
     private suspend fun sendWifiDirectBytes(bytes: ByteArray) {
         val cipher = secureWifiCipher.get() ?: throw IllegalStateException("Secure QR pairing is not ready.")
         wifiSendMutex.withLock { wifiDirect.sendMessage(cipher.encrypt(bytes)) }
@@ -738,7 +502,6 @@ class ShareViewModel @Inject constructor(
     }
 
     fun clearScannedChatSession() {
-        nearby.setExpectedReceiveCode("")
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
         receiveExpiresAt.value = 0L
@@ -889,8 +652,7 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun updateTransferServiceIfIdle() {
-        val idle = activeNearbyPayloadIds.isEmpty() &&
-            activeResumableTransfers.isEmpty() &&
+        val idle = activeResumableTransfers.isEmpty() &&
             pendingOutgoingQueue.none { it.peerName in connectedPeerIds.value } &&
             incomingTransferMimes.isEmpty() &&
             receiveExpiresAt.value == 0L
@@ -907,7 +669,7 @@ class ShareViewModel @Inject constructor(
             val digest = withContext(Dispatchers.IO) {
                 FileUtilities.sha256(source).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
             }
-            val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
+            val senderId = store.stableDeviceId().replace("-", "").take(32)
             val transferId = "bq" + senderId + "_" + row.id
             val offer = TransferProtocol.ResumableOffer(transferId, row.displayName, row.mime, source.length(), digest)
             dao.update(row.copy(status = "SENDING", bytesDone = row.bytesDone.coerceAtMost(source.length())))
@@ -1134,7 +896,7 @@ class ShareViewModel @Inject constructor(
         if (active != null) {
             active.cancel()
             if (item.peerName in connectedPeerIds.value) {
-                val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
+                val senderId = store.stableDeviceId().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
                 sendWifiDirectBytesAsync(TransferProtocol.frame(
                     TransferProtocol.TYPE_CANCEL,
@@ -1144,7 +906,7 @@ class ShareViewModel @Inject constructor(
             dao.update(item.copy(status = "CANCELLED"))
         } else if (pendingOutgoingQueue.removeIf { it.id == item.id }) {
             if (item.peerName in connectedPeerIds.value) {
-                val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
+                val senderId = store.stableDeviceId().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
                 sendWifiDirectBytesAsync(TransferProtocol.frame(
                     TransferProtocol.TYPE_CANCEL,
