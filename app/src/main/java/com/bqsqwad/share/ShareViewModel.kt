@@ -7,10 +7,8 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.content.pm.PackageManager
 import android.os.StatFs
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.bqsqwad.share.common.FileKind
 import com.bqsqwad.share.common.SessionCrypto
 import com.bqsqwad.share.common.SecureSessionCipher
 import com.bqsqwad.share.common.TransferProtocol
@@ -46,7 +44,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.RandomAccessFile
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 private data class OutgoingShareFile(val file: File, val mime: String, val bytes: Long, val displayName: String)
@@ -116,7 +113,6 @@ class ShareViewModel @Inject constructor(
             relayParticipationEnabled = false,
         ),
     )
-    private val notificationsEnabled = MutableStateFlow(true)
     val history = dao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val favorites = dao.observeFavorites().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val moved = dao.observeMovedBytes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
@@ -152,7 +148,6 @@ class ShareViewModel @Inject constructor(
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val incomingTransferEndpoints = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val lastTransferNotificationAt = java.util.concurrent.atomic.AtomicLong(0L)
     private val resumableReceiver by lazy { ResumableFileReceiver(File(context.filesDir, "resumable-incoming")) }
 
     init {
@@ -177,11 +172,7 @@ class ShareViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch {
-            store.settings.collect { notificationsEnabled.value = it.notifications }
-        }
-        // A process restart cannot resume a Nearby payload in place. Mark unfinished
-        // rows as recoverable so the user can retry instead of leaving them stuck.
+        // Recover interrupted direct transfers after process death so the user can retry.
         viewModelScope.launch {
             withContext(Dispatchers.IO) { resumableReceiver.cleanupExpired() }
             val transferRows = dao.observeAll().first()
@@ -229,8 +220,7 @@ class ShareViewModel @Inject constructor(
             wifiDirect.createGroup()
         }
         if (transferServiceActive.compareAndSet(false, true)) {
-            lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
-            TransferService.update(context, "Ready to receive nearby files", 0L, 0L, complete = false)
+            TransferService.update(context, "Ready to receive over Wi-Fi Direct", 0L, 0L, complete = false)
         }
             }
 
@@ -255,8 +245,7 @@ class ShareViewModel @Inject constructor(
             wifiDirect.createGroup()
         }
         if (transferServiceActive.compareAndSet(false, true)) {
-            lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
-            TransferService.update(context, "Ready to send to a nearby receiver", 0L, 0L, complete = false)
+            TransferService.update(context, "Ready to send over Wi-Fi Direct", 0L, 0L, complete = false)
         }
             }
 
@@ -671,7 +660,6 @@ class ShareViewModel @Inject constructor(
             incomingTransferMimes.isEmpty() &&
             receiveExpiresAt.value == 0L
         if (idle && transferServiceActive.compareAndSet(true, false)) {
-            lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Transfers complete", 0L, 0L, complete = true, showCompletionNotification = settingsState.value.notifications)
         }
     }
@@ -1016,14 +1004,12 @@ class ShareViewModel @Inject constructor(
     }
 
     companion object {
-        private const val CHAT_HELLO = "BQCHAT/HELLO"
         private const val CHAT_MESSAGE_PREFIX = "BQCHAT/MSG:"
         private const val MAX_CHAT_MESSAGE_BYTES = 4096
         private const val MAX_CHAT_HISTORY = 100
         private const val MIN_RECEIVE_FREE_BYTES = 128L * 1024L * 1024L
         private const val PROGRESS_PERSIST_INTERVAL_BYTES = 1024L * 1024L
-        private const val NOTIFICATION_UPDATE_INTERVAL_MS = 750L
-        private const val NEARBY_BYTES_CHUNK_SIZE = 256 * 1024
+        private const val WIFI_DIRECT_CHUNK_SIZE = 256 * 1024
     }
 
 
