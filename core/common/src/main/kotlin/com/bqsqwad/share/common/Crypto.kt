@@ -69,7 +69,7 @@ class SecureSessionCipher(private val key: SecretKey) {
         val sequenceBytes = java.nio.ByteBuffer.allocate(8).putLong(sequence).array()
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, nonce))
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
         cipher.updateAAD(sequenceBytes)
         val encrypted = cipher.doFinal(plain)
         return sequenceBytes + nonce + encrypted
@@ -85,7 +85,7 @@ class SecureSessionCipher(private val key: SecretKey) {
         val encrypted = ByteArray(buffer.remaining()).also(buffer::get)
         val sequenceBytes = java.nio.ByteBuffer.allocate(8).putLong(sequence).array()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, nonce))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
         cipher.updateAAD(sequenceBytes)
         val plain = cipher.doFinal(encrypted)
         receiveSequence++
