@@ -236,6 +236,7 @@ class ShareViewModel @Inject constructor(
         secureWifiCipher.set(null)
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
         startWifiDirectGroupForQr()
@@ -255,6 +256,7 @@ class ShareViewModel @Inject constructor(
         secureWifiCipher.set(null)
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
         startWifiDirectGroupForQr()
@@ -270,6 +272,7 @@ class ShareViewModel @Inject constructor(
             receiveExpiresAt.value = 0L
             chatSessionReady.value = false
             chatReadyEndpoints.value = emptySet()
+            connectedPeerIds.value = emptySet()
             chatMessages.value = emptyList()
             secureWifiCipher.set(null)
             wifiDirect.removeGroup()
@@ -285,6 +288,7 @@ class ShareViewModel @Inject constructor(
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
         updateTransferServiceIfIdle()
     }
@@ -557,6 +561,7 @@ class ShareViewModel @Inject constructor(
         secureWifiCipher.set(null)
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = expires
         if (wifiDirect.linkReady.value) sendChatHello(wifiPeerId)
@@ -570,6 +575,7 @@ class ShareViewModel @Inject constructor(
         sessionKey = SessionCrypto.newKey()
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
         chatMessages.value = emptyList()
     }
 
