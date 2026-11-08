@@ -453,6 +453,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     var installedApps by remember { mutableStateOf<List<ShareAppItem>>(emptyList()) }
     var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
     val context = LocalContext.current
+    val homeHaptics = LocalHapticFeedback.current
     val transferHistory by vm.history.collectAsState()
     val incomingCount by vm.incomingTransferCount.collectAsState()
     val outgoingCount = transferHistory.count { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
@@ -590,7 +591,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             },
                                             onLongClick = {
                                                 selectedApps = selectedApps + app.packageName
-                                                appHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                homeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             },
                                         ).padding(horizontal = 2.dp, vertical = 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
