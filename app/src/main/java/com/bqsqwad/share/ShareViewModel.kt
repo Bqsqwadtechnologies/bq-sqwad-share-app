@@ -155,7 +155,7 @@ class ShareViewModel @Inject constructor(
                 val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
                 val plain = runCatching { cipher.decrypt(encrypted) }.getOrElse {
                     incomingTransferMessage.value = "Secure Wi-Fi Direct pairing failed. Scan the current QR code and reconnect."
-                    invalidateWifiSession("Secure Wi-Fi Direct pairing failed. Scan a new QR code and reconnect.")
+                    rejectUnpairedPeer("Secure Wi-Fi Direct pairing failed. Select the intended phone and try again.")
                     return@collect
                 }
                 wifiIncomingFrames.emit(plain)
@@ -504,6 +504,23 @@ class ShareViewModel @Inject constructor(
         return secureWifiCipher.get()
     }
 
+    private fun rejectUnpairedPeer(message: String) {
+        incomingTransferMessage.value = message
+        chatSessionReady.value = false
+        chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
+        val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
+        secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
+        wifiDirect.closeLink()
+        if (group != null && !group.isGroupOwner) {
+            viewModelScope.launch {
+                wifiDirect.removeGroup()
+                delay(500L)
+                if (receiveExpiresAt.value > System.currentTimeMillis()) wifiDirect.discover()
+            }
+        }
+    }
+
     private fun handleWifiDirectControl(bytes: ByteArray): Boolean {
         val text = bytes.toString(Charsets.UTF_8)
         val prefix = "BQWFD/HELLO:"
@@ -512,7 +529,7 @@ class ShareViewModel @Inject constructor(
         val expectedCode = if (scannedReceiveCode.value.isNotBlank()) scannedReceiveCode.value else sessionCode
         if (parts.size != 2 || parts[0] != expectedCode || parts[1] != verification) {
             incomingTransferMessage.value = "Secure pairing verification failed. Disconnect and scan the current QR code again."
-            invalidateWifiSession("Secure pairing verification failed. Generate a new QR code and reconnect.")
+            rejectUnpairedPeer("Secure pairing verification failed. Check that you selected the phone displaying this QR code.")
             return true
         }
         chatSessionReady.value = true
