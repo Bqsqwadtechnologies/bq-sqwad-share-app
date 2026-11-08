@@ -906,7 +906,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                 }
                 Text("Expires in %02d:%02d".format(qrRemainingSeconds / 60, qrRemainingSeconds % 60), style = MaterialTheme.typography.bodySmall)
             } else {
-                Text(if (advertisingErrorOrNull(advertising, expiresAt)) "Preparing your QR code…" else "Preparing your QR code…")
+                Text("Preparing your QR code…")
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
             }
             OutlinedButton(onClick = {
