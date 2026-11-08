@@ -155,7 +155,7 @@ class ShareViewModel @Inject constructor(
                 val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
                 val plain = runCatching { cipher.decrypt(encrypted) }.getOrElse {
                     incomingTransferMessage.value = "Secure Wi-Fi Direct pairing failed. Scan the current QR code and reconnect."
-                    wifiDirect.closeLink()
+                    invalidateWifiSession("Secure Wi-Fi Direct pairing failed. Scan a new QR code and reconnect.")
                     return@collect
                 }
                 wifiIncomingFrames.emit(plain)
@@ -470,7 +470,26 @@ class ShareViewModel @Inject constructor(
 
     private suspend fun sendWifiDirectBytes(bytes: ByteArray) {
         val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: throw IllegalStateException("Secure QR pairing is not ready.")
-        wifiSendMutex.withLock { wifiDirect.sendMessage(cipher.encrypt(bytes)) }
+        try {
+            wifiSendMutex.withLock { wifiDirect.sendMessage(cipher.encrypt(bytes)) }
+        } catch (failure: Exception) {
+            invalidateWifiSession("The Wi-Fi Direct connection was interrupted. Generate a new QR code and pair again.")
+            throw failure
+        }
+    }
+
+    private fun invalidateWifiSession(message: String) {
+        sessionCode = ""
+        scannedReceiveCode.value = ""
+        receiveExpiresAt.value = 0L
+        sessionKey = SessionCrypto.newKey()
+        secureWifiCipher.set(null)
+        chatSessionReady.value = false
+        chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
+        incomingTransferMessage.value = message
+        wifiDirect.removeGroup()
+        updateTransferServiceIfIdle()
     }
 
     private fun sendWifiDirectBytesAsync(bytes: ByteArray) {
@@ -493,7 +512,7 @@ class ShareViewModel @Inject constructor(
         val expectedCode = if (scannedReceiveCode.value.isNotBlank()) scannedReceiveCode.value else sessionCode
         if (parts.size != 2 || parts[0] != expectedCode || parts[1] != verification) {
             incomingTransferMessage.value = "Secure pairing verification failed. Disconnect and scan the current QR code again."
-            wifiDirect.closeLink()
+            invalidateWifiSession("Secure pairing verification failed. Generate a new QR code and reconnect.")
             return true
         }
         chatSessionReady.value = true
