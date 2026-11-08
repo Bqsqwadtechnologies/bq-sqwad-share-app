@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,6 +98,7 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
     val completed = remember { AtomicBoolean(false) }
     val processing = remember { AtomicBoolean(false) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var cameraAttempt by remember { mutableStateOf(0) }
 
     DisposableEffect(lifecycleOwner, scanner, executor) {
         active.set(true)
@@ -110,6 +112,7 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        key(cameraAttempt) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { viewContext ->
@@ -197,13 +200,24 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
                 }
             },
         )
+        }
         ScanFrame(Modifier.size(QR_SIZE))
         Column(
             Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Place the receive QR code inside the square", color = MaterialTheme.colorScheme.onSurface)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                Button(onClick = {
+                    runCatching { cameraProvider?.unbindAll() }
+                    cameraProvider = null
+                    error = null
+                    completed.set(false)
+                    processing.set(false)
+                    cameraAttempt += 1
+                }) { Text("Retry camera") }
+            }
         }
     }
 }
