@@ -7,6 +7,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,12 +68,14 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, initialSearchQuery: String = "", activePage: Boolean = true, nav: NavHostController? = null, vm: ShareViewModel? = null) {
     val context = LocalContext.current
     var kind by remember { mutableStateOf(initialKind.takeIf { it == "photos" || it == "videos" || it == "music" } ?: "music") }
     var selectedPhoto by remember { mutableStateOf<ShareMediaItem?>(null) }
     var videoFullScreen by remember { mutableStateOf(false) }
+    val selectedMediaKeys = remember { mutableStateListOf<String>() }
     var media by remember { mutableStateOf<List<ShareMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(false) }
@@ -176,12 +180,12 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     }
 
     fun shareMedia(item: ShareMediaItem) {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = item.mimeType
-            putExtra(Intent.EXTRA_STREAM, item.uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (vm == null || nav == null) {
+            android.widget.Toast.makeText(context, "Nearby sending is unavailable here.", android.widget.Toast.LENGTH_SHORT).show()
+            return
         }
-        context.startActivity(Intent.createChooser(sendIntent, "Share with Bluetooth or another app"))
+        vm.queueFiles(listOf(item.uri), autoSend = true)
+        nav.navigate("send")
     }
 
     fun switchMediaPage(direction: Int) {
