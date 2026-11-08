@@ -185,6 +185,7 @@ class WifiDirectTransport @Inject constructor(
     fun createGroup() {
         checkAvailable()
         register()
+        stopDiscovery()
         _connectionStage.value = ConnectionStage.CONNECTING
         manager.createGroup(channel, listener("Could not create a Wi-Fi Direct group."))
     }
