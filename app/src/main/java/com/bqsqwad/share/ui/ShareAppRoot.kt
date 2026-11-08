@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.FolderOpen
@@ -484,6 +485,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val scope = rememberCoroutineScope()
     var installedApps by remember { mutableStateOf<List<ShareAppItem>>(emptyList()) }
     var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showSystemApps by remember { mutableStateOf(false) }
+    var systemAppsMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val homeHaptics = LocalHapticFeedback.current
     val adsAllowed by ads.canRequestAdsState.collectAsState()
@@ -491,12 +494,13 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val incomingCount by vm.incomingTransferCount.collectAsState()
     val outgoingCount = transferHistory.count { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(showSystemApps) {
         installedApps = withContext(Dispatchers.IO) {
-            (MediaRepository.loadApps(context, false) + MediaRepository.loadApps(context, true))
+            MediaRepository.loadApps(context, showSystemApps)
                 .distinctBy { it.packageName }
                 .sortedBy { it.label.lowercase() }
         }
+        selectedApps = emptySet()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -562,6 +566,22 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                             CircularProgressIndicator()
                         }
                         else -> Column(Modifier.fillMaxSize()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(if (showSystemApps) "System apps" else "Installed apps", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { systemAppsMenuExpanded = true }) { Text("App list ▾") }
+                                DropdownMenu(expanded = systemAppsMenuExpanded, onDismissRequest = { systemAppsMenuExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (showSystemApps) "Show user apps" else "Show system apps") },
+                                        onClick = {
+                                            systemAppsMenuExpanded = false
+                                            showSystemApps = !showSystemApps
+                                        },
+                                    )
+                                }
+                            }
                             if (selectedApps.isNotEmpty()) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -613,7 +633,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                         runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
                                     }
                                     Column(
-                                        Modifier.fillMaxWidth().combinedClickable(
+                                        Modifier.fillMaxWidth().animateContentSize().combinedClickable(
                                             onClick = {
                                                 if (selectedApps.isNotEmpty()) {
                                                     selectedApps = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName
@@ -626,7 +646,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                                 selectedApps = selectedApps + app.packageName
                                                 homeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             },
-                                        ).padding(horizontal = 2.dp, vertical = 6.dp),
+                                        ).padding(horizontal = if (isSelected) 4.dp else 2.dp, vertical = if (isSelected) 3.dp else 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
@@ -634,7 +654,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             if (appIcon != null) Image(appIcon, contentDescription = app.label, modifier = Modifier.size(38.dp))
                                             else Icon(Icons.Filled.PhoneAndroid, contentDescription = app.label, modifier = Modifier.size(38.dp))
                                             if (isSelected) {
-                                                Icon(Icons.Filled.Close, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = androidx.compose.ui.graphics.Color(0xFF1976D2), modifier = Modifier.size(20.dp))
                                             }
                                         }
                                         Text(
@@ -1279,7 +1299,11 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
     val connectedDevices by vm.nearby.connected.collectAsState()
     val discoveredPeers by vm.nearby.peers.collectAsState()
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { BrandHeader() }
+        item {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BrandLogo(Modifier.size(48.dp), stringResource(R.string.app_name))
+            }
+        }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1514,7 +1538,14 @@ private fun Computer(vm: ShareViewModel) {
         ) { Text("Select files") }
         Text("${selectedUris.size} file(s) selected")
         SwitchRow("Include BQ Sqwad Share APK files (base and installed splits)", includeInstaller) { includeInstaller = it }
-        Text("${stringResource(R.string.pin_label)} $pin")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${stringResource(R.string.pin_label)} $pin", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share access code", pin))
+                Toast.makeText(context, "Access code copied.", Toast.LENGTH_SHORT).show()
+            }) { Text("Copy code") }
+        }
         Button(
             onClick = {
                 scope.launch {
@@ -1758,7 +1789,9 @@ private fun More() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        BrandHeader()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BrandLogo(Modifier.size(64.dp), stringResource(R.string.app_name))
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("About BQ Sqwad Share", style = MaterialTheme.typography.titleLarge)
@@ -1770,17 +1803,24 @@ private fun More() {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Legal information", style = MaterialTheme.typography.titleMedium)
                 Text("Read how we handle information and the terms that apply when you use BQ Sqwad Share.")
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TERMS))) }) { Text("Terms of Service") }
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY))) }) { Text("Privacy Policy") }
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TERMS))) }
+                        .onFailure { Toast.makeText(context, "No browser is available to open the Terms of Service.", Toast.LENGTH_LONG).show() }
+                }) { Text("Terms of Service") }
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY))) }
+                        .onFailure { Toast.makeText(context, "No browser is available to open the Privacy Policy.", Toast.LENGTH_LONG).show() }
+                }) { Text("Privacy Policy") }
             }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Contact BQ Sqwad Technologies", style = MaterialTheme.typography.titleMedium)
                 Text("For support, privacy questions or feedback, contact our team.")
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:bqsqwadtechnologies@bqsqwadai.com"))) }) {
-                    Text("bqsqwadtechnologies@bqsqwadai.com")
-                }
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:bqsqwadtechnologies@bqsqwadai.com"))) }
+                        .onFailure { Toast.makeText(context, "No email app is available on this device.", Toast.LENGTH_LONG).show() }
+                }) { Text("Contact support") }
             }
         }
     }
