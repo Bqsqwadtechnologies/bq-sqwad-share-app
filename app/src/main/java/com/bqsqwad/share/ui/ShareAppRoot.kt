@@ -815,18 +815,23 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
     val wifiGroupConnected by vm.wifiDirect.connected.collectAsState()
     val wifiDirectLinkReady by vm.wifiDirect.linkReady.collectAsState()
-    val connecting = if (wifiStage in setOf(com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.GROUP_CONNECTED, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DATA_CHANNEL_READY) && connected.isEmpty()) setOf("pending") else emptySet()
+    val wifiError by vm.wifiDirect.error.collectAsState()
+    val pairingMessage by vm.incomingTransferMessage.collectAsState()
+    val connecting = if (
+        wifiStage in setOf(com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.GROUP_CONNECTED, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DATA_CHANNEL_READY) &&
+        connected.isEmpty() && wifiError == null && pairingMessage.isBlank()
+    ) setOf("pending") else emptySet()
     val scannedCode by vm.scannedReceiveCode.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
     val advertising = wifiGroupConnected
-    val advertisingError by vm.wifiDirect.error.collectAsState()
+    val advertisingError = wifiError
     var receiveCode by remember { mutableStateOf(scannedCode) }
     var showOwnQr by remember { mutableStateOf(false) }
     var qrRemainingSeconds by remember { mutableStateOf(0L) }
     LaunchedEffect(scannedCode) { if (scannedCode.isNotBlank()) receiveCode = scannedCode }
     val matchingPeers = peers
-    val discoveryError by vm.wifiDirect.error.collectAsState()
-    val connectionError by vm.wifiDirect.error.collectAsState()
+    val discoveryError = wifiError
+    val connectionError = wifiError
     val requiredPermissions = remember {
         if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
         else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
@@ -836,7 +841,15 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         val missing = MediaPermissions.missing(context, requiredPermissions)
         permissionDenied = missing.isNotEmpty()
         if (missing.isEmpty()) {
-            if (showOwnQr && scannedCode.isBlank()) {
+            if (pairingMessage.isNotBlank()) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(pairingMessage, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.dismissIncomingTransferMessage() }) { Text("Dismiss") }
+                }
+            }
+        }
+        if (showOwnQr && scannedCode.isBlank()) {
                 vm.stopWifiDirectDiscovery()
                 vm.startSendSession()
             } else vm.discoverWifiDirect()
