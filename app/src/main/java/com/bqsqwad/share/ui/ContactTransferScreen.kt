@@ -53,7 +53,16 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
             }.onFailure { Toast.makeText(context, "No contact importer is available for this vCard.", Toast.LENGTH_LONG).show() }
         }
     }
-    LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.READ_CONTACTS) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(granted) {
         if (granted) {
             loading = true
