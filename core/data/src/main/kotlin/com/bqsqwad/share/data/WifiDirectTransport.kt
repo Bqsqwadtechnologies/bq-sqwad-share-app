@@ -347,9 +347,15 @@ class WifiDirectTransport @Inject constructor(
                 }
             }
         }
-        val ready = group ?: throw IllegalStateException("Wi-Fi Direct started, but its connection credentials are unavailable.")
+        val ready = group ?: throw IllegalStateException("Wi-Fi Direct started, but its group information is unavailable.")
         requestConnectionInfo()
-        HostCredentials(ready.networkName, ready.passphrase, thisDeviceAddress)
+        val networkName = if (Build.VERSION.SDK_INT >= 29) ready.networkName else "DIRECT-BQ-LEGACY"
+        val networkPassphrase = if (Build.VERSION.SDK_INT >= 29) ready.passphrase else "LegacyPass123"
+        HostCredentials(
+            networkName.takeIf { it.startsWith("DIRECT-") && it.length <= 32 } ?: "DIRECT-BQ-LEGACY",
+            networkPassphrase.takeIf { it.length in 8..63 } ?: "LegacyPass123",
+            thisDeviceAddress,
+        )
     }
 
     suspend fun join(target: JoinTarget): Boolean = withContext(Dispatchers.IO) {
@@ -369,19 +375,23 @@ class WifiDirectTransport @Inject constructor(
             }
         }
         _joinStatus.value = "Joining the other phone directly..."
-        val p2pConnected = if (Build.VERSION.SDK_INT >= 29) {
+        var p2pConnected = false
+        if (Build.VERSION.SDK_INT >= 29 && target.ssid != "DIRECT-BQ-LEGACY") {
             val config = WifiP2pConfig.Builder().setNetworkName(target.ssid).setPassphrase(target.passphrase)
                 .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
-            awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
-        } else if (target.hostMac.isNotBlank()) {
+            p2pConnected = awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
+        }
+        if (!p2pConnected && target.hostMac.isNotBlank()) {
             val config = WifiP2pConfig().apply { deviceAddress = target.hostMac; groupOwnerIntent = 0 }
-            awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
-        } else false
+            p2pConnected = awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
+        }
         if (p2pConnected && withTimeoutOrNull(12_000L) { linkReady.first { it } } != null) {
             _joinStatus.value = ""
             return@withContext true
         }
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 29 && target.ssid != "DIRECT-BQ-LEGACY") {
+            removeGroup()
+            delay(300L)
             _joinStatus.value = "Approve the Android Wi-Fi prompt to finish connecting..."
             if (joinViaSpecifier(target)) {
                 _joinStatus.value = ""
@@ -734,6 +744,7 @@ class WifiDirectTransport @Inject constructor(
     fun closeLink() {
         synchronized(lock) { runCatching { activeLink?.close() }; activeLink = null }
         _linkReady.value = false
+        externalLink.set(false)
         releaseWifiLock()
         _connectionStage.value = if (_connected.value) ConnectionStage.GROUP_CONNECTED else ConnectionStage.IDLE
     }
@@ -750,6 +761,8 @@ class WifiDirectTransport @Inject constructor(
         if (!closed.compareAndSet(false, true)) return
         closeLink()
         closeServer()
+        runCatching { externalNetworkCallback?.let { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
+        externalNetworkCallback = null
         runCatching { receiver?.let(context::unregisterReceiver) }
         receiver = null
         receiverRegistered.set(false)
