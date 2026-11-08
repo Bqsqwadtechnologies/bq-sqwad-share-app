@@ -34,7 +34,6 @@ import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.EOFException
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -449,6 +448,6 @@ class WifiDirectTransport @Inject constructor(
         const val MAX_FRAME_BYTES = 1024 * 1024
         private const val MESSAGE_FRAME_TYPE = 1
         private const val CONNECT_TIMEOUT_MS = 12_000
-        private const val SOCKET_TIMEOUT_MS = 60_000
+        private const val SOCKET_TIMEOUT_MS = 0
     }
 }
