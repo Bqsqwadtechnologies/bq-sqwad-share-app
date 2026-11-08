@@ -980,8 +980,8 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
 @Composable
 private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
-    val wifiConnected by vm.wifiDirect.connected.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
+    val scannedReceiveCode by vm.scannedReceiveCode.collectAsState()
     val incomingMessage by vm.incomingTransferMessage.collectAsState()
     val connectionError by vm.wifiDirect.error.collectAsState()
     val secureReady by vm.chatSessionReady.collectAsState()
@@ -1033,69 +1033,92 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
             delay(1000L)
         }
     }
-    val code = if (wifiConnected && expiresAt > System.currentTimeMillis() && remainingSeconds > 0L) vm.sessionCode else ""
-    val payload = if (code.isNotBlank()) "bqsqwad://share?code=$code&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
-
     Column(
         Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-
+        Text("Receive files", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Scan the QR code displayed on the sending phone. The QR scanner and torch open from here.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
         OutlinedTextField(
             value = scanCode,
-            onValueChange = { value -> scanCode = value.filter(Char::isDigit).take(6); vm.scanCodeCheck.value = scanCode },
+            onValueChange = { value ->
+                scanCode = value.filter(Char::isDigit).take(6)
+                vm.scanCodeCheck.value = scanCode
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("Connection code / password") },
-            placeholder = { Text("6 digits · optional QR check") },
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+            placeholder = { Text("Enter the 6-digit code (optional)") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+            ),
         )
-        if (code.isNotBlank()) {
-            Image(
-                bitmap = qrBitmap(payload).asImageBitmap(),
-                contentDescription = "Receive connection QR code",
-                modifier = Modifier.size(QR_SIZE),
-            )
-            Text(code, style = MaterialTheme.typography.headlineLarge)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                IconButton(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share connection code", code))
-                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
-                }) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy connection code") }
-                Text("%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
-                IconButton(onClick = { startReceiving() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh receive code")
-                }
-            }
-        } else {
-            CircularProgressIndicator()
+        if (scannedReceiveCode.isNotBlank()) {
             Text(
-                when {
-                    !nearbyPermissionsGranted -> "Nearby-device permission is required."
-                    connectionError != null -> connectionError.orEmpty()
-                    else -> "Preparing receive QR…"
-                },
-                modifier = Modifier.padding(top = 12.dp),
+                "QR accepted · connection code $scannedReceiveCode",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 16.dp),
             )
-            if (!nearbyPermissionsGranted || connectionError != null) {
-                IconButton(onClick = {
-                    val missing = MediaPermissions.missing(context, requiredPermissions)
-                    if (missing.isNotEmpty()) permissionLauncher.launch(missing)
-                    else { nearbyPermissionsGranted = true; startReceiving() }
-                }) { Icon(Icons.Filled.Refresh, contentDescription = "Retry receive setup") }
+            Text(
+                if (secureReady) "Secure connection ready." else "Waiting for the sending phone to connect…",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else if (nearbyPermissionsGranted && connectionError == null) {
+            Text(
+                "Ready to scan. Keep both phones nearby and on Wi-Fi.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+        if (remainingSeconds > 0L) {
+            Text(
+                "Session expires in %02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (!nearbyPermissionsGranted || connectionError != null) {
+            Text(
+                connectionError ?: "Nearby-device permission is required.",
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            TextButton(onClick = {
+                val missing = MediaPermissions.missing(context, requiredPermissions)
+                if (missing.isNotEmpty()) permissionLauncher.launch(missing)
+                else {
+                    nearbyPermissionsGranted = true
+                    startReceiving()
+                }
+            }) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Text("Retry receive setup")
             }
         }
-        if (incomingMessage.isNotBlank()) Text(incomingMessage, color = MaterialTheme.colorScheme.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.navigate("scan") }) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan connection QR")
-            }
-            if (secureReady) {
-                IconButton(onClick = { nav.navigate("picker") }) {
-                    Icon(Icons.Filled.Send, contentDescription = "Choose and send files")
-                }
+        if (incomingMessage.isNotBlank()) {
+            Text(incomingMessage, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+        }
+        Button(
+            onClick = { nav.navigate("scan") },
+            enabled = nearbyPermissionsGranted,
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+        ) {
+            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+            Text("Scan sender's QR code")
+        }
+        if (secureReady) {
+            Button(
+                onClick = { nav.navigate("picker") },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Send, contentDescription = null)
+                Text("Choose files to send")
             }
         }
     }
