@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -280,7 +281,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            TextButton(onClick = {
+                            IconButton(onClick = {
                                 if (tab == "Apps") {
                                     visibleApps.forEach { app ->
                                         val files = app.apkPaths.map(::File).filter { it.isFile }
@@ -293,7 +294,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                         selectedUris[item.key] = item.uri
                                     }
                                 }
-                            }) { Text("Select all") }
+                            }) { Icon(Icons.Filled.SelectAll, contentDescription = "Select all") }
                             IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
                         }
                     }

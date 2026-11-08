@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
@@ -430,10 +431,15 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                     }) { androidx.compose.material3.Icon(Icons.Filled.Delete, contentDescription = "Delete selected media") }
                     IconButton(onClick = { selectedMediaKeys.clear() }) { androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
                 }
-                TextButton(onClick = {
+                IconButton(onClick = {
                     if (selectedMediaKeys.size == visibleMedia.size) selectedMediaKeys.clear()
                     else { selectedMediaKeys.clear(); selectedMediaKeys.addAll(visibleMedia.map { it.key }) }
-                }) { Text(if (selectedMediaKeys.size == visibleMedia.size) "Clear all" else "Select all") }
+                }) {
+                    androidx.compose.material3.Icon(
+                        if (selectedMediaKeys.size == visibleMedia.size) Icons.Filled.Close else Icons.Filled.SelectAll,
+                        contentDescription = if (selectedMediaKeys.size == visibleMedia.size) "Clear selection" else "Select all",
+                    )
+                }
             }
             if (kind == "photos") {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -457,12 +463,18 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     if (photoSelected) {
-                                        androidx.compose.material3.Icon(
-                                            Icons.Filled.CheckCircle,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp),
-                                        )
+                                        androidx.compose.material3.Surface(
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp),
+                                            shape = androidx.compose.foundation.shape.CircleShape,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        ) {
+                                            androidx.compose.material3.Icon(
+                                                Icons.Filled.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.padding(2.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }

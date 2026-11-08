@@ -914,6 +914,8 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
         else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
     fun startReceiving() {
+        scanCode = ""
+        vm.scanCodeCheck.value = ""
         runCatching { vm.startReceiveSession() }.onFailure {
             Toast.makeText(context, "Could not start receive session. Check permissions and Wi-Fi.", Toast.LENGTH_LONG).show()
         }
