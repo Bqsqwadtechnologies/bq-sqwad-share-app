@@ -146,6 +146,26 @@ private const val PRIVACY = "https://bqsqwadtechnologies.github.io/bq-sqwad-shar
 @Composable
 fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?, ads: AdManager) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
+    val adHistory by vm.history.collectAsState()
+    val incomingTransfers by vm.incomingTransferCount.collectAsState()
+    var historyAdTrackingReady by remember { mutableStateOf(false) }
+    val previousAdTransferStates = remember { mutableMapOf<Long, String>() }
+    LaunchedEffect(adHistory, adsAllowed, settings?.adFreeUntil) {
+        if (!historyAdTrackingReady) {
+            adHistory.forEach { previousAdTransferStates[it.id] = it.status }
+            historyAdTrackingReady = true
+        } else if (adsAllowed && (settings?.adFreeUntil ?: 0L) <= System.currentTimeMillis()) {
+            adHistory.forEach { item ->
+                val previous = previousAdTransferStates[item.id]
+                if (item.status == "DONE" && previous != "DONE" &&
+                    (previous != null || item.createdAt >= System.currentTimeMillis() - 120_000L)
+                ) {
+                    ads.showTransferComplete(activity, item.displayName.endsWith(".zip", ignoreCase = true))
+                }
+                previousAdTransferStates[item.id] = item.status
+            }
+        }
+    }
     LaunchedEffect(settings?.ageConfirmed) {
         if (settings?.ageConfirmed == true) ads.startConsent(activity) {}
     }
@@ -168,6 +188,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             val adFree = settings.adFreeUntil > System.currentTimeMillis()
             val backStackEntry by nav.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
+            val hasActiveTransfers = incomingTransfers > 0 || adHistory.any {
+                it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE")
+            }
+            LaunchedEffect(currentRoute, adsAllowed, adFree, hasActiveTransfers) {
+                if (currentRoute == "home" && adsAllowed && !adFree && !hasActiveTransfers) {
+                    ads.showAppOpenIfReady(activity)
+                }
+            }
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
             var bannerDismissed by remember(currentRoute) { mutableStateOf(false) }
@@ -244,7 +272,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             // Keep ads on browsing/information pages only. Never show them
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
                             val adVisibleRoutes = setOf(
-                                "files", "history", "settings", "favorites", "more", "storage-intelligence",
+                                "home", "files", "history", "settings", "favorites", "more", "storage-intelligence",
                                 "library/{section}", "media/{kind}",
                             )
                             val bannerEnabled = !adFree && adsAllowed && currentRoute in adVisibleRoutes && !bannerDismissed
@@ -253,7 +281,6 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                     BannerSlot(
                                         enabled = true,
                                         adUnitId = when (currentRoute) {
-                                            "home" -> AdUnits.HOME_BANNER
                                             "history" -> AdUnits.HISTORY_BANNER
                                             "more" -> AdUnits.MORE_BANNER
                                             "storage-intelligence" -> AdUnits.STORAGE_BANNER
@@ -328,7 +355,11 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                         composable("favorites") { AdSupportedBrowsePage(!adFree && adsAllowed, AdUnits.FAVORITES_NATIVE) { Favorites(vm) } }
                         composable("chat") { Chat(vm) }
-                        composable("team-sharing") { TeamSharingScreen(vm) }
+                        composable("team-sharing") {
+                            AdSupportedBrowsePage(!adFree && adsAllowed, AdUnits.TEAM_NATIVE) {
+                                TeamSharingScreen(vm)
+                            }
+                        }
                         composable("more") { More() }
                         composable("debug") { Debug(ads) }
                     }
@@ -454,6 +485,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
     val context = LocalContext.current
     val homeHaptics = LocalHapticFeedback.current
+    val adsAllowed by ads.canRequestAdsState.collectAsState()
     val transferHistory by vm.history.collectAsState()
     val incomingCount by vm.incomingTransferCount.collectAsState()
     val outgoingCount = transferHistory.count { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
@@ -626,6 +658,9 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
             }
             }
+        }
+        if (!adFree && adsAllowed) {
+            NativeSlot(true, AdUnits.HOME_NATIVE)
         }
     }
 
