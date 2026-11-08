@@ -330,7 +330,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 }
                             }
                         }
-                        composable("receive") { Receive(vm) }
+                        composable("receive") { Receive(nav, vm) }
                         composable("picker") { Picker(nav, vm, ads, adFree) }
                         composable("history") { History(vm, ads, adFree) }
                         composable("library/{section}") { entry ->
@@ -1030,7 +1030,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
 }
 
 @Composable
-private fun Receive(vm: ShareViewModel) {
+private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
     val incoming by vm.nearby.incoming.collectAsState()
     val connecting by vm.nearby.connecting.collectAsState()
@@ -1084,6 +1084,10 @@ private fun Receive(vm: ShareViewModel) {
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         WifiConnectionControls()
         Text(stringResource(R.string.show_qr), style = MaterialTheme.typography.titleLarge)
+        OutlinedButton(
+            onClick = { nav.navigate("scan") },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Scan a sender QR code instead") }
         if (!nearbyPermissionsGranted) {
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
