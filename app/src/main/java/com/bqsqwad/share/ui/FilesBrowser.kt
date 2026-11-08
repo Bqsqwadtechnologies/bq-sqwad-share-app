@@ -352,7 +352,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                         }
                     }
                     if (visibleApps.isEmpty()) item { Text(if (searchText.isBlank()) "No apps found." else "No matching apps.", Modifier.padding(16.dp)) }
-                } else if (tab == "Received" || tab == "Sent") {                } else if (tab == "Received" || tab == "Sent") {
+                } else if (tab == "Received" || tab == "Sent") {
                     items(received, key = { it.id }) { item ->
                         val key = "transfer:${item.id}"
                         val isSelected = selected.containsKey(key)
