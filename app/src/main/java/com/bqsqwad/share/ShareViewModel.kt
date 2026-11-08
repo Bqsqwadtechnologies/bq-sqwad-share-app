@@ -163,6 +163,27 @@ class ShareViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            wifiDirect.incomingMessages.collect { encrypted ->
+                val cipher = secureWifiCipher.get() ?: return@collect
+                val plain = runCatching { cipher.decrypt(encrypted) }.getOrNull() ?: return@collect
+                wifiIncomingFrames.emit(plain)
+                if (handleWifiDirectControl(plain)) return@collect
+                if (handleChatPayload(wifiPeerId, plain)) return@collect
+                handleResumableFrame(wifiPeerId, plain)
+            }
+        }
+        viewModelScope.launch {
+            wifiDirect.linkReady.collect { ready ->
+                if (!ready) {
+                    connectedPeerIds.value = emptySet()
+                    chatReadyEndpoints.value = emptySet()
+                    chatSessionReady.value = false
+                } else if (receiveExpiresAt.value > System.currentTimeMillis() && secureWifiCipher.get() != null) {
+                    sendChatHello(wifiPeerId)
+                }
+            }
+        }
+        viewModelScope.launch {
             store.settings.collect { notificationsEnabled.value = it.notifications }
         }
         // A process restart cannot resume a Nearby payload in place. Mark unfinished
