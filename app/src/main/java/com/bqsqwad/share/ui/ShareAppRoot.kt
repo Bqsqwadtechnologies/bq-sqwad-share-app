@@ -829,6 +829,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val scannedCode by vm.scannedReceiveCode.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
     val advertising by vm.nearby.advertising.collectAsState()
+    val advertisingError by vm.nearby.advertisingError.collectAsState()
     var receiveCode by remember { mutableStateOf(scannedCode) }
     var showOwnQr by remember { mutableStateOf(false) }
     var qrRemainingSeconds by remember { mutableStateOf(0L) }
@@ -943,6 +944,10 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                 Text("Preparing your QR code…")
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
             }
+            advertisingError?.let { error ->
+                Text("Could not start the sender QR session: $error", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(onClick = { vm.startSendSession() }) { Text("Generate a new QR code") }
             OutlinedButton(onClick = {
                 vm.stopReceiveSession()
                 showOwnQr = false
