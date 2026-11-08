@@ -1190,23 +1190,22 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun sendChatHello(endpointId: String) {
-        if (!chatSessionReady.value || endpointId !in nearby.connected.value) return
-        val encrypted = SessionCrypto.encrypt(sessionKey, CHAT_HELLO.toByteArray(Charsets.UTF_8))
-        nearby.sendBytes(endpointId, chatMagic + encrypted)
+        if (endpointId != wifiPeerId || !wifiDirect.linkReady.value || secureWifiCipher.get() == null) return
+        val code = if (scannedReceiveCode.value.isNotBlank()) scannedReceiveCode.value else sessionCode
+        sendWifiDirectBytesAsync(("BQWFD/HELLO:" + code + ":" + verification).toByteArray(Charsets.UTF_8))
     }
 
     private fun handleChatPayload(endpointId: String, bytes: ByteArray): Boolean {
         if (bytes.size <= chatMagic.size ||
             !bytes.copyOfRange(0, chatMagic.size).contentEquals(chatMagic)
         ) return false
-        val plaintext = runCatching {
-            SessionCrypto.decrypt(sessionKey, bytes.copyOfRange(chatMagic.size, bytes.size))
-        }.getOrNull() ?: return true
+        val plaintext = bytes.copyOfRange(chatMagic.size, bytes.size)
         val message = plaintext.toString(Charsets.UTF_8)
         when {
             message == CHAT_HELLO -> {
-                if (chatSessionReady.value && endpointId in nearby.connected.value) {
+                if (endpointId == wifiPeerId && wifiDirect.linkReady.value) {
                     chatReadyEndpoints.value = chatReadyEndpoints.value + endpointId
+                    chatSessionReady.value = true
                 }
             }
             message.startsWith(CHAT_MESSAGE_PREFIX) && endpointId in chatReadyEndpoints.value -> {
@@ -1233,14 +1232,11 @@ class ShareViewModel @Inject constructor(
     fun sendTextToConnected(text: String): Boolean {
         val safeText = text.trim()
         val encoded = safeText.toByteArray(Charsets.UTF_8)
-        if (safeText.isBlank() || encoded.size > MAX_CHAT_MESSAGE_BYTES || !chatSessionReady.value) return false
-        val recipients = nearby.connected.value.intersect(chatReadyEndpoints.value)
+        if (safeText.isBlank() || encoded.size > MAX_CHAT_MESSAGE_BYTES || !chatSessionReady.value || !wifiDirect.linkReady.value) return false
+        val recipients = connectedPeerIds.value.intersect(chatReadyEndpoints.value)
         if (recipients.isEmpty()) return false
-        val envelope = chatMagic + SessionCrypto.encrypt(
-            sessionKey,
-            (CHAT_MESSAGE_PREFIX + safeText).toByteArray(Charsets.UTF_8),
-        )
-        recipients.forEach { nearby.sendBytes(it, envelope) }
+        val envelope = chatMagic + (CHAT_MESSAGE_PREFIX + safeText).toByteArray(Charsets.UTF_8)
+        recipients.forEach { sendWifiDirectBytesAsync(envelope) }
         appendChatMessage("You", safeText, outgoing = true)
         return true
     }
