@@ -11,6 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -51,8 +58,8 @@ fun TeamSharingScreen(vm: ShareViewModel) {
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { selected = connected }) { Text("Select all") }
-                OutlinedButton(onClick = { selected = emptySet() }) { Text("Clear selection") }
+                IconButton(onClick = { selected = connected }) { Icon(Icons.Filled.CheckCircle, contentDescription = "Select all recipients") }
+                IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Filled.Close, contentDescription = "Clear recipients") }
             }
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(connected.toList(), key = { it }) { endpointId ->
@@ -74,8 +81,8 @@ fun TeamSharingScreen(vm: ShareViewModel) {
                 }
             }
             Text("${activeSelection.size} recipient(s) selected")
-            OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Choose files")
+            IconButton(onClick = { picker.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Filled.FolderOpen, contentDescription = "Choose files")
             }
             picked.forEach { uri -> Text(uri.lastPathSegment?.substringAfterLast('/') ?: "Selected file", maxLines = 1) }
             Button(
@@ -90,7 +97,7 @@ fun TeamSharingScreen(vm: ShareViewModel) {
                 },
                 enabled = activeSelection.isNotEmpty() && picked.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Send files to selected devices") }
+            ) { Icon(Icons.Filled.Send, contentDescription = "Send files to selected devices") }
         }
         Text(
             "Recipients are selected for this transfer only. Saved teams, persistent device permissions, and background group delivery are not enabled.",

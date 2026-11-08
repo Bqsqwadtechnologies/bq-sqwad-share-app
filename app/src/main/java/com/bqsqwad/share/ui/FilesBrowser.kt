@@ -518,7 +518,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                             }
                         },
                     ) { Icon(Icons.Filled.FolderZip, contentDescription = if (archiving) "Creating archive" else "Create ZIP") }
-                    TextButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Text("Clear") }
+                    IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
                     IconButton(onClick = { shareDialog = true }) { Icon(Icons.Filled.Send, contentDescription = "Send selected items") }
                 }
             }
@@ -542,9 +542,9 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                         )
                     }
                     appInfo = null
-                }) { Text("Select app") }
+                }) { Icon(Icons.Filled.CheckCircle, contentDescription = "Select app") }
             },
-            dismissButton = { TextButton(onClick = { appInfo = null }) { Text("Close") } },
+            dismissButton = { IconButton(onClick = { appInfo = null }) { Icon(Icons.Filled.Close, contentDescription = "Close app details") } },
         )
     }
 
@@ -597,7 +597,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                         vm.queueLocalFiles(selectedFiles.values.flatten(), autoSend = true)
                         shareDialog = false
                         nav.navigate("send")
-                    }) { Text("Send nearby") }
+                    }) { Icon(Icons.Filled.Send, contentDescription = "Send nearby") }
 
                 }
             },
@@ -614,7 +614,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                 TextButton(onClick = {
                     vm.permanentlyDelete(item)
                     deleteReceivedItem = null
-                }) { Text("Delete permanently") }
+                }) { Icon(Icons.Filled.Delete, contentDescription = "Delete permanently") }
             },
             dismissButton = { IconButton(onClick = { deleteReceivedItem = null }) { Icon(Icons.Filled.Close, contentDescription = "Cancel delete") } },
         )

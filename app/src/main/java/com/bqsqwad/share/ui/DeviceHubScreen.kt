@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -120,15 +125,15 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
                             Text(peer.name, style = MaterialTheme.typography.titleSmall)
                             Text(peer.address, style = MaterialTheme.typography.bodySmall)
                         }
-                        Button(onClick = { withPermission { vm.connectWifiDirect(peer.address) } }, enabled = !connected) {
-                            Text("Connect")
+                        IconButton(onClick = { withPermission { vm.connectWifiDirect(peer.address) } }, enabled = !connected) {
+                            Icon(Icons.Filled.Link, contentDescription = "Connect to device")
                         }
                     }
                 }
             }
         }
-        OutlinedButton(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
-            Text("Scan pairing QR code")
+        IconButton(onClick = { nav.navigate("scan") }) {
+            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan pairing QR code")
         }
         Text("A Wi-Fi Direct socket alone is not trusted. File transfer and chat require the shared QR session key to authenticate first.", style = MaterialTheme.typography.bodySmall)
     }
