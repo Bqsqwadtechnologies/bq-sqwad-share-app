@@ -815,7 +815,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
     val wifiGroupConnected by vm.wifiDirect.connected.collectAsState()
     val wifiDirectLinkReady by vm.wifiDirect.linkReady.collectAsState()
-    val connecting = if (wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING) setOf("pending") else emptySet()
+    val connecting = if (wifiStage in setOf(com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.GROUP_CONNECTED, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DATA_CHANNEL_READY) && connected.isEmpty()) setOf("pending") else emptySet()
     val scannedCode by vm.scannedReceiveCode.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
     val advertising = wifiGroupConnected
@@ -935,12 +935,12 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             }) { Text("Use Wi-Fi Direct device discovery instead") }
         } else if (scannedCode.isNotBlank()) {
             Text("Connecting to the phone that displayed your scanned QR code.")
-            Text("The sender will choose the files. This phone will receive them after the sender starts the transfer.", style = MaterialTheme.typography.bodySmall)
+            Text("Once the encrypted connection is ready, either phone can choose files to send.", style = MaterialTheme.typography.bodySmall)
         } else {
             OutlinedButton(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
                 Text("Scan the other phone's QR code to pair")
             }
-
+        }
         if (connecting.isNotEmpty()) {
             Card(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Row(
@@ -992,7 +992,6 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                         )
                     }
                     when {
-                        isConnected && scannedCode.isNotBlank() -> Text("Connected · waiting for sender", color = MaterialTheme.colorScheme.primary)
                         isConnected -> TextButton(onClick = { nav.navigate("picker") }) { Text("Choose files") }
                         isConnecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         else -> Text(if (scannedCode.isBlank()) "Scan QR first" else "Connect", color = MaterialTheme.colorScheme.primary)
