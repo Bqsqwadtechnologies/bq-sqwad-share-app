@@ -209,6 +209,22 @@ class ShareViewModel @Inject constructor(
         incomingTransferMessage.value = ""
     }
 
+    private fun startWifiDirectGroupForQr() {
+        viewModelScope.launch {
+            try {
+                if (wifiDirect.connected.value) {
+                    wifiDirect.removeGroup()
+                    delay(750L)
+                }
+                wifiDirect.createGroup()
+            } catch (failure: Exception) {
+                val message = failure.message ?: "Could not create the Wi-Fi Direct group."
+                wifiDirectActionError.value = message
+                incomingTransferMessage.value = message
+            }
+        }
+    }
+
     fun startReceiveSession() {
         incomingTransferMessage.value = ""
         val previous = sessionCode
@@ -222,13 +238,7 @@ class ShareViewModel @Inject constructor(
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        viewModelScope.launch {
-            if (wifiDirect.connected.value) {
-                wifiDirect.removeGroup()
-                delay(750L)
-            }
-            wifiDirect.createGroup()
-        }
+        startWifiDirectGroupForQr()
         if (transferServiceActive.compareAndSet(false, true)) {
             TransferService.update(context, "Ready to receive over Wi-Fi Direct", 0L, 0L, complete = false)
         }
@@ -247,13 +257,7 @@ class ShareViewModel @Inject constructor(
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        viewModelScope.launch {
-            if (wifiDirect.connected.value) {
-                wifiDirect.removeGroup()
-                delay(750L)
-            }
-            wifiDirect.createGroup()
-        }
+        startWifiDirectGroupForQr()
         if (transferServiceActive.compareAndSet(false, true)) {
             TransferService.update(context, "Ready to send over Wi-Fi Direct", 0L, 0L, complete = false)
         }
