@@ -397,7 +397,20 @@ class WifiDirectTransport @Inject constructor(
                 }
             } catch (failure: IOException) {
                 // readFrame closes malformed or disconnected links; reject an unexpected frame type too.
-                if (_linkReady.value) closeLink()
+                if (_linkReady.value) {
+                    _error.value = failure.message ?: "The peer sent an invalid Wi-Fi Direct frame."
+                    closeLink()
+                    if (!closed.get() && _connected.value && _groupInfo.value?.isGroupOwner == false) {
+                        executor.execute {
+                            try {
+                                Thread.sleep(400L)
+                                if (!closed.get() && _connected.value && !_linkReady.value) requestConnectionInfo()
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                            }
+                        }
+                    }
+                }
             } finally {
                 readerRunning.set(false)
                 if (!closed.get() && _linkReady.value) startMessageReader()
