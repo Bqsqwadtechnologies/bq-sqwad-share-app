@@ -438,12 +438,15 @@ class ShareViewModel @Inject constructor(
         sessionCode = next
         nearby.stopAdvertising()
         sessionKey = SessionCrypto.newKey()
-        chatSessionReady.value = true
+        secureWifiCipher.set(SecureSessionCipher(sessionKey))
+        chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
         nearby.setExpectedReceiveCode(next)
         nearby.startAdvertising("BQ Sqwad Share code $next")
+        wifiDirect.removeGroup()
+        wifiDirect.createGroup()
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to receive nearby files", 0L, 0L, complete = false)
@@ -459,12 +462,15 @@ class ShareViewModel @Inject constructor(
         sessionCode = next
         nearby.stopAdvertising()
         sessionKey = SessionCrypto.newKey()
-        chatSessionReady.value = true
+        secureWifiCipher.set(SecureSessionCipher(sessionKey))
+        chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
         nearby.setExpectedReceiveCode(next)
         nearby.startAdvertising("BQ Sqwad Share code $next")
+        wifiDirect.removeGroup()
+        wifiDirect.createGroup()
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to send to a nearby receiver", 0L, 0L, complete = false)
@@ -480,6 +486,8 @@ class ShareViewModel @Inject constructor(
             chatReadyEndpoints.value = emptySet()
             chatMessages.value = emptyList()
             nearby.setExpectedReceiveCode("")
+            secureWifiCipher.set(null)
+            wifiDirect.removeGroup()
             nearby.stopAdvertising()
             updateTransferServiceIfIdle()
         }
@@ -487,8 +495,9 @@ class ShareViewModel @Inject constructor(
 
     fun stopReceiveSession() {
         nearby.setExpectedReceiveCode("")
+        secureWifiCipher.set(null)
+        wifiDirect.removeGroup()
         nearby.stopAdvertising()
-        sessionCode = ""
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
@@ -721,15 +730,18 @@ class ShareViewModel @Inject constructor(
         sessionKey = decodedKey
         scannedReceiveCode.value = code
         nearby.setExpectedReceiveCode(code)
-        chatSessionReady.value = true
+        secureWifiCipher.set(SecureSessionCipher(decodedKey))
+        chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
-        nearby.connected.value.forEach(::sendChatHello)
+        wifiDirect.discover()
+        if (wifiDirect.linkReady.value) sendChatHello(wifiPeerId)
         return true
     }
 
     fun clearScannedChatSession() {
         nearby.setExpectedReceiveCode("")
+        secureWifiCipher.set(null)
         sessionKey = SessionCrypto.newKey()
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
