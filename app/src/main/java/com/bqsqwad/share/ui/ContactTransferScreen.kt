@@ -3,6 +3,9 @@ package com.bqsqwad.share.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material.icons.filled.PersonAdd
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +41,17 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
     var query by remember { mutableStateOf("") }
     val selected = remember { mutableStateListOf<String>() }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val importContact = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri?.let {
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(it, "text/x-vcard")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Import contact"))
+            }.onFailure { Toast.makeText(context, "No contact importer is available for this vCard.", Toast.LENGTH_LONG).show() }
+        }
+    }
     LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.READ_CONTACTS) }
     LaunchedEffect(granted) {
         if (granted) {
@@ -65,6 +79,11 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Contacts", style = MaterialTheme.typography.headlineSmall)
         Text("Select contacts to send as a contact card over your secure BQ Sqwad Share connection.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = { importContact.launch(arrayOf("text/x-vcard", "text/vcard", "text/*")) }) {
+                Icon(Icons.Filled.PersonAdd, contentDescription = "Import received contact")
+            }
+        }
         if (!granted) {
             Text("Allow contact access to choose contacts.")
             Button(onClick = { permission.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow contacts") }

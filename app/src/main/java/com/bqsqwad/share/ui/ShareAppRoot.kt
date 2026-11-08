@@ -219,6 +219,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 "Send" to "send",
                                 "Scan QR" to "scan",
                                 "Receive" to "receive",
+                                "Bluetooth" to "bluetooth",
+                                "Contacts" to "contacts",
                                 "Computer/iPhone" to "computer",
                                 "Phone Clone" to "clone",
                             ).forEach { (label, route) ->
@@ -333,6 +335,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             }
                         }
                         composable("receive") { Receive(nav, vm) }
+                        composable("bluetooth") { BluetoothTransferScreen(vm) }
+                        composable("contacts") { ContactTransferScreen(nav, vm) }
                         composable("picker") { Picker(nav, vm, ads, adFree) }
                         composable("history") { History(vm, ads, adFree) }
                         composable("library/{section}") { entry ->

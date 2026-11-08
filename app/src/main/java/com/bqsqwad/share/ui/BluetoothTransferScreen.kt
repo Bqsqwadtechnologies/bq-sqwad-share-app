@@ -3,6 +3,9 @@ package com.bqsqwad.share.ui
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import com.bqsqwad.share.ShareViewModel
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -18,8 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun BluetoothTransferScreen() {
+fun BluetoothTransferScreen(vm: ShareViewModel) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sendPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) runCatching {
             val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
@@ -34,14 +38,12 @@ fun BluetoothTransferScreen() {
         }.onFailure { Toast.makeText(context, "No compatible Bluetooth sharing target is available.", Toast.LENGTH_LONG).show() }
     }
     val openPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            runCatching {
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(it, context.contentResolver.getType(it) ?: "*/*")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Open Bluetooth-received file"))
-            }.onFailure { Toast.makeText(context, "Could not open the selected file.", Toast.LENGTH_LONG).show() }
+        uri?.let { selected ->
+            scope.launch {
+                runCatching { vm.importBluetoothReceived(selected) }
+                    .onSuccess { name -> Toast.makeText(context, "Added to Receive: $name", Toast.LENGTH_LONG).show() }
+                    .onFailure { failure -> Toast.makeText(context, failure.message ?: "Could not import the Bluetooth file.", Toast.LENGTH_LONG).show() }
+            }
         }
     }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -63,9 +65,9 @@ fun BluetoothTransferScreen() {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Open received file", style = MaterialTheme.typography.titleMedium)
-                    Text("Android saves Bluetooth-received files, usually in Downloads. Choose one here to open it.")
+                    Text("Android receives Bluetooth files into Downloads. Choose one here to add it to BQ Sqwad Share's Receive list and Photos library when it is an image.")
                 }
-                IconButton(onClick = { openPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.FolderOpen, contentDescription = "Open Bluetooth-received file") }
+                IconButton(onClick = { openPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Filled.FolderOpen, contentDescription = "Import Bluetooth-received file") }
             }
         }
     }

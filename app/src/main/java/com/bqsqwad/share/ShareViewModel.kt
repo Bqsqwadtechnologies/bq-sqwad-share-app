@@ -407,6 +407,38 @@ class ShareViewModel @Inject constructor(
         }
     }
 
+    suspend fun importBluetoothReceived(uri: Uri): String = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "bluetooth-file"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) displayName = cursor.getString(index) ?: displayName
+            }
+        }
+        val safeName = FileUtilities.safeFileName(displayName).take(120).ifBlank { "bluetooth-file" }
+        val mime = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(safeName.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+        val kind = kindForMime(mime, safeName)
+        val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, folderFor(kind))
+        check(directory.exists() || directory.mkdirs()) { "Could not prepare the received-file folder." }
+        val staged = File(context.cacheDir, "bluetooth-import-${System.currentTimeMillis()}-${safeName}")
+        try {
+            resolver.openInputStream(uri)?.use { input -> staged.outputStream().use { output -> input.copyTo(output) } }
+                ?: error("Android could not read the selected Bluetooth file.")
+            val destination = FileUtilities.copyToUniqueDestination(staged, directory, safeName)
+            if (mime.startsWith("image/")) {
+                runCatching { publishReceivedPhotoToGallery(destination, mime) }
+                    .onFailure { incomingTransferMessage.value = "Photo imported. Gallery indexing could not complete." }
+            }
+            record(destination.name, mime, destination.length(), "RECEIVE", "Bluetooth", destination.absolutePath)
+            destination.name
+        } finally {
+            staged.delete()
+        }
+    }
+
     fun record(name: String, mime: String, bytes: Long, direction: String, peer: String, path: String?) {
         viewModelScope.launch {
             val kind = kindForMime(mime, name)
