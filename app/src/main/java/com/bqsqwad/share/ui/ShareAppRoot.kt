@@ -273,7 +273,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 Scaffold(
                     bottomBar = {
                         Column {
-                            if (currentRoute != "home") GlobalMusicBar()
+                            GlobalMusicBar()
                             // Keep ads on browsing/information pages only. Never show them
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
                             val adVisibleRoutes = setOf(
