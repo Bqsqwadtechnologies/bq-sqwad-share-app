@@ -118,6 +118,7 @@ class WifiDirectTransport @Inject constructor(
                             _linkReady.value = false
                             clientConnectPending.set(false)
                             closeLink()
+                            closeServer()
                         }
                     }
                     WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
@@ -169,6 +170,7 @@ class WifiDirectTransport @Inject constructor(
         if (closed.get()) return
         manager.removeGroup(channel, listener("Could not close the Wi-Fi Direct group."))
         closeLink()
+        closeServer()
         _linkReady.value = false
         clientConnectPending.set(false)
         _connected.value = false
@@ -340,11 +342,18 @@ class WifiDirectTransport @Inject constructor(
         _linkReady.value = false
     }
 
+    private fun closeServer() {
+        synchronized(lock) {
+            runCatching { server?.close() }
+            server = null
+        }
+        serverStarting.set(false)
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         closeLink()
-        runCatching { server?.close() }
-        server = null
+        closeServer()
         runCatching { receiver?.let(context::unregisterReceiver) }
         receiver = null
         receiverRegistered.set(false)
