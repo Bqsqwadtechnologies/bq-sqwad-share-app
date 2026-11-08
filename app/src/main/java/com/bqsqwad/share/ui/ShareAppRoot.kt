@@ -316,10 +316,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         composable("send") { Send(nav, vm) }
                         composable("scan") {
                             QrScanner { payload ->
-                                if (vm.setScannedReceiveCode(payload)) {
-                                    nav.navigate("send") { popUpTo("scan") { inclusive = true } }
-                                } else {
-                                    Toast.makeText(activity, "This receive QR code is invalid or expired.", Toast.LENGTH_LONG).show()
+                                runCatching {
+                                    if (vm.setScannedReceiveCode(payload)) {
+                                        nav.navigate("send") { launchSingleTop = true; popUpTo("scan") { inclusive = true } }
+                                    } else {
+                                        Toast.makeText(activity, "This receive QR code is invalid or expired.", Toast.LENGTH_LONG).show()
+                                    }
+                                }.onFailure {
+                                    Toast.makeText(activity, "Could not open this QR session. Please scan again.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
