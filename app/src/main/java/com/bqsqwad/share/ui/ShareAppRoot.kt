@@ -365,15 +365,22 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                         composable("send") { Send(nav, vm) }
                         composable("scan") {
-                            QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
-                                runCatching {
-                                    if (vm.setScannedReceiveCode(payload)) {
-                                        nav.navigate("send") { launchSingleTop = true; popUpTo("scan") { inclusive = true } }
-                                    } else {
-                                        Toast.makeText(activity, "This receive QR code is invalid or expired.", Toast.LENGTH_LONG).show()
+                            // Keep the existing Receive session alive while the scanner is on top.
+                            // Leaving the scanner for any other page ends that receive session.
+                            DisposableEffect(nav) {
+                                onDispose {
+                                    if (nav.currentBackStackEntry?.destination?.route != "receive") {
+                                        vm.stopReceiveSession()
                                     }
-                                }.onFailure {
-                                    Toast.makeText(activity, "Could not open this QR session. Please scan again.", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
+                                val accepted = runCatching { vm.setScannedReceiveCode(payload) }.getOrDefault(false)
+                                if (accepted) {
+                                    // Scanning is a Receive action: return to Receive, never start a new Send session.
+                                    nav.popBackStack("receive", inclusive = false)
+                                } else {
+                                    Toast.makeText(activity, "This is not a valid or current BQ Sqwad Share QR code.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
@@ -999,9 +1006,23 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     LaunchedEffect(requiredPermissions) {
         val missing = MediaPermissions.missing(context, requiredPermissions)
         nearbyPermissionsGranted = missing.isEmpty()
-        if (nearbyPermissionsGranted) startReceiving() else permissionLauncher.launch(missing)
+        if (nearbyPermissionsGranted) {
+            // Restoring Receive after scanning must not regenerate the code or discard the scanned key.
+            if (vm.receiveExpiresAt.value <= System.currentTimeMillis() || vm.sessionCode.isBlank()) {
+                startReceiving()
+            }
+        } else {
+            permissionLauncher.launch(missing)
+        }
     }
-    DisposableEffect(Unit) { onDispose { vm.stopReceiveSession() } }
+    DisposableEffect(nav) {
+        onDispose {
+            // Navigating from Receive to its QR scanner is not the end of the receive session.
+            if (nav.currentBackStackEntry?.destination?.route != "scan") {
+                vm.stopReceiveSession()
+            }
+        }
+    }
     LaunchedEffect(expiresAt) {
         while (expiresAt > 0L) {
             remainingSeconds = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
