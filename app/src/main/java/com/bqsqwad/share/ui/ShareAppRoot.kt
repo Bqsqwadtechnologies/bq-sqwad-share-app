@@ -277,7 +277,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             // Keep ads on browsing/information pages only. Never show them
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
                             val adVisibleRoutes = setOf(
-                                "home", "files", "history", "settings", "favorites", "more", "storage-intelligence",
+                                "files", "history", "settings", "favorites", "more", "storage-intelligence",
                                 "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
                                 "library/{section}", "media/{kind}",
                             )
@@ -803,9 +803,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
             }
         }
-        if (!adFree && adsAllowed) {
-            DismissibleNativeSlot(true, AdUnits.HOME_NATIVE)
-        }
+        // Keep the Home transfer entry points and app grid completely ad-free.
+        // Ads on this screen previously reduced the usable touch area on compact phones.
     }
 
 @Composable
