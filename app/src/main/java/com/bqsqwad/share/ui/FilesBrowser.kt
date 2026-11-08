@@ -115,25 +115,31 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     val requestMedia = rememberMediaPermissionRequest(tab) { refresh++ }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected file"
-            var size = 0L
-            context.contentResolver.query(
-                uri,
-                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE),
-                null, null, null,
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
-                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex).coerceAtLeast(0L)
+            val metadata = runCatching {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
+                var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected file"
+                var size = 0L
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE),
+                    null, null, null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                    }
+                }
+                name to size
+            }.getOrElse {
+                Toast.makeText(context, "One selected file could not be accessed.", Toast.LENGTH_LONG).show()
+                return@forEach
             }
             val key = "document:$uri"
-            selected[key] = size
+            selected[key] = metadata.second
             selectedUris[key] = uri
         }
     }
@@ -149,10 +155,18 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     }
 
     LaunchedEffect(tab, refresh) {
-        when (tab) {
-            "Apps" -> apps = withContext(Dispatchers.IO) { MediaRepository.loadApps(context) }
-            "Received", "Sent" -> media = emptyList()
-            else -> media = withContext(Dispatchers.IO) { MediaRepository.load(context, tab) }
+        try {
+            when (tab) {
+                "Apps" -> apps = withContext(Dispatchers.IO) { MediaRepository.loadApps(context) }
+                "Received", "Sent" -> media = emptyList()
+                else -> media = withContext(Dispatchers.IO) { MediaRepository.load(context, tab) }
+            }
+        } catch (failure: kotlinx.coroutines.CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            apps = emptyList()
+            media = emptyList()
+            Toast.makeText(context, "This library could not be opened. Check file permissions and try again.", Toast.LENGTH_LONG).show()
         }
     }
 
