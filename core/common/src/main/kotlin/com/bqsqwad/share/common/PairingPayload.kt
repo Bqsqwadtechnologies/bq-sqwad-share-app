@@ -43,6 +43,9 @@ data class PairingPayload(
 
         fun parse(raw: String, now: Long = System.currentTimeMillis()): ParseResult {
             val text = raw.trim()
+            if (text.startsWith("bqsqwad://share?")) {
+                return ParseResult.Invalid("This QR code is from an older version. Update both phones.")
+            }
             if (!text.startsWith("bqsqwad://pair?")) {
                 return ParseResult.Invalid("This is not a BQ Sqwad Share connection QR code.")
             }
