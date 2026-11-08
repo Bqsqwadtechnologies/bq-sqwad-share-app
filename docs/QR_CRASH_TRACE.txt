@@ -1,0 +1,58 @@
+BQ Sqwad Share — QR scanner crash diagnosis
+=============================================
+
+Capture status
+--------------
+A physical-device adb logcat crash trace was not available to this repository
+session. CI cannot reproduce a CameraX runtime crash, so this file is a source
+diagnosis, not a fabricated device stack trace.
+
+Confirmed source-level crash path
+---------------------------------
+QrScanner previously created a single-thread executor inside the composable and
+called executor.shutdownNow() from DisposableEffect.onDispose. A successful QR
+scan navigates away from the scanner, disposing the composable while CameraX
+ImageAnalysis may still be dispatching or completing a frame. CameraX can then
+submit analyzer work to the terminated executor, producing a
+RejectedExecutionException on a CameraX worker thread. Closing the ML Kit
+BarcodeScanner at the same time also races outstanding scanner.process tasks.
+
+Fix committed
+-------------
+- The QR analyzer executor is now process-wide and is not shut down when the
+  scanner destination is disposed.
+- The ML Kit QR scanner is process-wide and is not closed while CameraX work
+  may still be in flight.
+- The active ImageAnalysis clears its analyzer before CameraX use cases are
+  unbound, both on disposal and on retry.
+- Barcode analysis is restricted to QR codes.
+- Wi-Fi Direct event callbacks now guard OEM nulls and callback failures.
+- The ShareViewModel's pairing collectors now have an uncaught-exception
+  handler so unexpected collector failures are logged and surfaced rather
+  than escaping the ViewModel coroutine scope.
+- Scanner navigation now falls back to navigating to Receive when the scanner
+  was opened without a Receive destination in the back stack.
+- Receive-session disposal preserves a connected session while navigating to
+  picker, chat, or transfer history.
+
+Required device confirmation
+-----------------------------
+On a physical Android phone, clear the crash buffer, scan a valid BQ Sqwad Share
+QR code, then immediately leave the scanner. Repeat the scan/back sequence.
+If the app still closes, capture the actual device trace with:
+
+  adb logcat -b crash -c
+  # reproduce the crash
+  adb logcat -b crash -d
+
+The resulting stack trace must replace this diagnosis note before claiming
+that the physical-device crash is conclusively reproduced and resolved.
+
+Important remaining pairing limitation
+--------------------------------------
+The current QR payload still uses the legacy bqsqwad://share format and the
+existing peer-discovery pairing flow. The QR-v2 LAN/Wi-Fi Direct credential
+join ladder and two-role ConnectPanel from the supplied master prompt have
+not yet been implemented or verified. Therefore this change addresses the
+scanner lifecycle crash and navigation/callback crash hardening; it does not
+claim that the new QR-v2 Xender-style pairing architecture is complete.
