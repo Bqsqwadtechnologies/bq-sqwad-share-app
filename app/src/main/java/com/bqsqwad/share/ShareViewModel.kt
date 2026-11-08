@@ -979,7 +979,7 @@ class ShareViewModel @Inject constructor(
         val waiter = async(start = CoroutineStart.UNDISPATCHED) {
             awaitTransferControl(endpointId, expectedType, transferId, expectedOffset)
         }
-        nearby.sendBytes(endpointId, bytes)
+        sendWifiDirectBytesAsync(bytes)
         waiter.await()
     }
 
@@ -989,10 +989,8 @@ class ShareViewModel @Inject constructor(
         transferId: String,
         expectedOffset: Long? = null,
     ): TransferProtocol.ParsedFrame = withTimeout(45_000L) {
-        val event = nearby.payloads.first { incoming ->
-            if (incoming.endpointId != endpointId || incoming.payload.type != Payload.Type.BYTES) return@first false
-            val bytes = incoming.payload.asBytes() ?: return@first false
-            val parsed = runCatching { TransferProtocol.parse(bytes) }.getOrNull() ?: return@first false
+        val bytes = wifiIncomingFrames.first { incoming ->
+            val parsed = runCatching { TransferProtocol.parse(incoming) }.getOrNull() ?: return@first false
             if (parsed.type == TransferProtocol.TYPE_CANCEL) {
                 val cancelledId = runCatching { TransferProtocol.parseTransferId(parsed.body) }.getOrNull()
                 if (cancelledId == transferId) {
@@ -1013,7 +1011,7 @@ class ShareViewModel @Inject constructor(
             } else null
             receivedId == transferId && (expectedOffset == null || receivedOffset == expectedOffset)
         }
-        TransferProtocol.parse(event.payload.asBytes()!!)
+        TransferProtocol.parse(bytes)
     }
 
     private suspend fun handleResumableFrame(endpointId: String, bytes: ByteArray): Boolean {
@@ -1029,7 +1027,7 @@ class ShareViewModel @Inject constructor(
                         offer.totalBytes > destinationAvailable - MIN_RECEIVE_FREE_BYTES
                     ) {
                         incomingTransferMessage.value = "Not enough free storage to receive ${offer.displayName}. Free space and try again."
-                        nearby.sendBytes(endpointId, TransferProtocol.frame(
+                        sendWifiDirectBytesAsync(TransferProtocol.frame(
                             TransferProtocol.TYPE_CANCEL,
                             TransferProtocol.transferIdBody(offer.transferId),
                         ))
@@ -1054,13 +1052,13 @@ class ShareViewModel @Inject constructor(
                         incomingTransferCount.value = incomingTransferMimes.size
                         incomingTransferEndpoints.remove(offer.transferId)
                         incomingTransferMessage.value = failure.message?.take(120) ?: "Could not prepare the receive file."
-                        nearby.sendBytes(endpointId, TransferProtocol.frame(
+                        sendWifiDirectBytesAsync(TransferProtocol.frame(
                             TransferProtocol.TYPE_CANCEL,
                             TransferProtocol.transferIdBody(offer.transferId),
                         ))
                         return true
                     }
-                    nearby.sendBytes(endpointId, TransferProtocol.frame(
+                    sendWifiDirectBytesAsync(TransferProtocol.frame(
                         TransferProtocol.TYPE_ACCEPT,
                         TransferProtocol.transferOffsetBody(offer.transferId, offset),
                     ))
@@ -1071,7 +1069,7 @@ class ShareViewModel @Inject constructor(
                     val nextOffset = withContext(Dispatchers.IO) {
                         resumableReceiver.appendChunk(chunk.transferId, chunk.offset, chunk.data, chunk.sha256)
                     }
-                    nearby.sendBytes(endpointId, TransferProtocol.frame(
+                    sendWifiDirectBytesAsync(TransferProtocol.frame(
                         TransferProtocol.TYPE_ACK,
                         TransferProtocol.transferOffsetBody(chunk.transferId, nextOffset),
                     ))
@@ -1092,7 +1090,7 @@ class ShareViewModel @Inject constructor(
                         }
                         record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
                         incomingTransferMessage.value = "Received and verified: " + destination.name
-                        nearby.sendBytes(endpointId, TransferProtocol.frame(
+                        sendWifiDirectBytesAsync(TransferProtocol.frame(
                             TransferProtocol.TYPE_ACK,
                             TransferProtocol.transferOffsetBody(transferId, completed.length()),
                         ))
@@ -1138,7 +1136,7 @@ class ShareViewModel @Inject constructor(
             if (item.peerName in nearby.connected.value) {
                 val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
-                nearby.sendBytes(item.peerName, TransferProtocol.frame(
+                sendWifiDirectBytesAsync(TransferProtocol.frame(
                     TransferProtocol.TYPE_CANCEL,
                     TransferProtocol.transferIdBody(transferId),
                 ))
@@ -1148,7 +1146,7 @@ class ShareViewModel @Inject constructor(
             if (item.peerName in nearby.connected.value) {
                 val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
-                nearby.sendBytes(item.peerName, TransferProtocol.frame(
+                sendWifiDirectBytesAsync(TransferProtocol.frame(
                     TransferProtocol.TYPE_CANCEL,
                     TransferProtocol.transferIdBody(transferId),
                 ))
