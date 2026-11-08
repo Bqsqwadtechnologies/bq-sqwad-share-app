@@ -395,6 +395,27 @@ class ShareViewModel @Inject constructor(
         nearby.connected.value.forEach(::sendChatHello)
     }
 
+    fun startSendSession() {
+        incomingTransferMessage.value = ""
+        val previous = sessionCode
+        var next = SessionCrypto.sixDigitCode()
+        while (next == previous) next = SessionCrypto.sixDigitCode()
+        sessionCode = next
+        nearby.stopAdvertising()
+        sessionKey = SessionCrypto.newKey()
+        chatSessionReady.value = true
+        chatReadyEndpoints.value = emptySet()
+        chatMessages.value = emptyList()
+        receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
+        nearby.setExpectedReceiveCode(next)
+        nearby.startAdvertising("BQ Sqwad Share code $next")
+        if (transferServiceActive.compareAndSet(false, true)) {
+            lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
+            TransferService.update(context, "Ready to send to a nearby receiver", 0L, 0L, complete = false)
+        }
+        nearby.connected.value.forEach(::sendChatHello)
+    }
+
     fun expireReceiveSessionIfNeeded(now: Long = System.currentTimeMillis()) {
         if (receiveExpiresAt.value > 0L && now >= receiveExpiresAt.value) {
             sessionCode = ""
