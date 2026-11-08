@@ -35,11 +35,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -65,6 +66,7 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
     }
     var error by remember { mutableStateOf<String?>(null) }
     var manualCode by remember { mutableStateOf("") }
+    val currentManualCode by rememberUpdatedState(manualCode)
     var torchEnabled by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -172,7 +174,7 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
                                                     if (uri?.scheme == "bqsqwad" && code?.length == 6 &&
                                                         code.all(Char::isDigit) && expires > System.currentTimeMillis() && keyValid
                                                     ) {
-                                                        if (manualCode.isNotBlank() && manualCode != code) {
+                                                        if (currentManualCode.isNotBlank() && currentManualCode != code) {
                                                             error = "Connection code does not match this QR. Check the code and scan again."
                                                             completed.set(false)
                                                         } else if (completed.compareAndSet(false, true)) {
