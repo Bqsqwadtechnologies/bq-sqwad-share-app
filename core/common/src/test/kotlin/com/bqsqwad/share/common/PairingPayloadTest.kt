@@ -28,6 +28,12 @@ class PairingPayloadTest {
         assertTrue(PairingPayload.parse("https://example.com") is PairingPayload.ParseResult.Invalid)
     }
 
+    @Test fun rejectsLegacyQrWithUpgradeMessage() {
+        val result = PairingPayload.parse("bqsqwad://share?code=123456")
+        assertTrue(result is PairingPayload.ParseResult.Invalid)
+        assertTrue((result as PairingPayload.ParseResult.Invalid).reason.contains("older version"))
+    }
+
     @Test fun rejectsTamperedKey() {
         val bad = sample().encode().replace("&k=", "&k=AAAA")
         assertTrue(PairingPayload.parse(bad) is PairingPayload.ParseResult.Invalid)
