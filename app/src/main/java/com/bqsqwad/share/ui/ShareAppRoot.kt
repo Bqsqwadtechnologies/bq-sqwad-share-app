@@ -839,18 +839,14 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         val missing = MediaPermissions.missing(context, requiredPermissions)
         permissionDenied = missing.isNotEmpty()
         if (missing.isEmpty()) {
-            if (pairingMessage.isNotBlank()) {
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(pairingMessage, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.dismissIncomingTransferMessage() }) { Text("Dismiss") }
-                }
-            }
-        }
-        if (showOwnQr && scannedCode.isBlank()) {
+            if (showOwnQr && scannedCode.isBlank()) {
                 vm.stopWifiDirectDiscovery()
                 vm.startSendSession()
-            } else if (scannedCode.isNotBlank()) vm.discoverForScannedSession() else vm.discoverWifiDirect()
+            } else if (scannedCode.isNotBlank()) {
+                vm.discoverForScannedSession()
+            } else {
+                vm.discoverWifiDirect()
+            }
         }
     }
     LaunchedEffect(requiredPermissions, showOwnQr, scannedCode) {
@@ -878,6 +874,14 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val senderQrPayload = if (senderQrCode.isNotBlank()) "bqsqwad://share?code=$senderQrCode&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         WifiConnectionControls()
+        if (pairingMessage.isNotBlank()) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(pairingMessage, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.dismissIncomingTransferMessage() }) { Text("Dismiss") }
+                }
+            }
+        }
         Text(stringResource(R.string.looking), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.privacy_note))
         if (permissionDenied) {

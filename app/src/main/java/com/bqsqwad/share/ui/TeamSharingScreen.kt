@@ -32,8 +32,8 @@ import com.bqsqwad.share.ShareViewModel
 @Composable
 fun TeamSharingScreen(vm: ShareViewModel) {
     val context = LocalContext.current
-    val connected by vm.nearby.connected.collectAsState()
-    val discovered by vm.nearby.peers.collectAsState()
+    val connected by vm.connectedPeerIds.collectAsState()
+    val discovered by vm.wifiPeerList.collectAsState()
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var picked by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     val activeSelection = selected.intersect(connected)
@@ -56,7 +56,7 @@ fun TeamSharingScreen(vm: ShareViewModel) {
             }
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(connected.toList(), key = { it }) { endpointId ->
-                    val peerName = discovered.firstOrNull { it.endpointId == endpointId }?.name ?: "Nearby device"
+                    val peerName = discovered.firstOrNull { it.address == endpointId }?.name ?: "Securely paired Wi-Fi Direct device"
                     Card(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
