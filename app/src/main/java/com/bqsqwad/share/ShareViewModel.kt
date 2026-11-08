@@ -214,13 +214,20 @@ class ShareViewModel @Inject constructor(
         var next = SessionCrypto.sixDigitCode()
         while (next == previous) next = SessionCrypto.sixDigitCode()
         sessionCode = next
+        scannedReceiveCode.value = ""
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(SecureSessionCipher(sessionKey))
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        viewModelScope.launch { wifiDirect.removeGroup(); delay(500L); wifiDirect.createGroup() }
+        viewModelScope.launch {
+            if (wifiDirect.connected.value) {
+                wifiDirect.removeGroup()
+                delay(750L)
+            }
+            wifiDirect.createGroup()
+        }
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to receive nearby files", 0L, 0L, complete = false)
@@ -233,13 +240,20 @@ class ShareViewModel @Inject constructor(
         var next = SessionCrypto.sixDigitCode()
         while (next == previous) next = SessionCrypto.sixDigitCode()
         sessionCode = next
+        scannedReceiveCode.value = ""
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(SecureSessionCipher(sessionKey))
         chatSessionReady.value = false
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        viewModelScope.launch { wifiDirect.removeGroup(); delay(500L); wifiDirect.createGroup() }
+        viewModelScope.launch {
+            if (wifiDirect.connected.value) {
+                wifiDirect.removeGroup()
+                delay(750L)
+            }
+            wifiDirect.createGroup()
+        }
         if (transferServiceActive.compareAndSet(false, true)) {
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to send to a nearby receiver", 0L, 0L, complete = false)
@@ -249,6 +263,7 @@ class ShareViewModel @Inject constructor(
     fun expireReceiveSessionIfNeeded(now: Long = System.currentTimeMillis()) {
         if (receiveExpiresAt.value > 0L && now >= receiveExpiresAt.value) {
             sessionCode = ""
+            scannedReceiveCode.value = ""
             receiveExpiresAt.value = 0L
             chatSessionReady.value = false
             chatReadyEndpoints.value = emptySet()
