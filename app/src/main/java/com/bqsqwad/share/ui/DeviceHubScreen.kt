@@ -13,7 +13,18 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -23,6 +34,33 @@ import com.bqsqwad.share.ShareViewModel
 
 @Composable
 fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
+    val context = LocalContext.current
+    val wifiPermissions = remember {
+        if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    var pendingWifiAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val wifiPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        val granted = wifiPermissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+        val action = pendingWifiAction
+        pendingWifiAction = null
+        if (granted) action?.invoke()
+        else vm.wifiDirectActionError.value = "Allow Nearby devices permission to use native Wi-Fi Direct."
+    }
+    fun runWithWifiPermission(action: () -> Unit) {
+        val missing = wifiPermissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) action()
+        else {
+            pendingWifiAction = action
+            wifiPermissionLauncher.launch(missing.toTypedArray())
+        }
+    }
     val peers by vm.nearby.peers.collectAsState()
     val connected by vm.nearby.connected.collectAsState()
     val activePeers = peers.filter { it.endpointId in connected }
@@ -50,8 +88,8 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = vm::discoverWifiDirect) { Text("Find devices") }
-                    OutlinedButton(onClick = vm::createWifiDirectGroup, enabled = !wifiConnected) {
+                    Button(onClick = { runWithWifiPermission(vm::discoverWifiDirect) }) { Text("Find devices") }
+                    OutlinedButton(onClick = { runWithWifiPermission(vm::createWifiDirectGroup) }, enabled = !wifiConnected) {
                         Text("Create group")
                     }
                 }
@@ -73,7 +111,7 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
                             Text(peer.address, style = MaterialTheme.typography.bodySmall)
                         }
                         Button(
-                            onClick = { vm.connectWifiDirect(peer.address) },
+                            onClick = { runWithWifiPermission { vm.connectWifiDirect(peer.address) } },
                             enabled = !wifiConnected,
                         ) { Text("Connect") }
                     }
