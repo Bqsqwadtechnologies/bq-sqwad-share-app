@@ -380,7 +380,12 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                     // Switch from the receiver's temporary group to peer discovery for the
                                     // sender identified by this QR, then return to the existing Receive page.
                                     vm.discoverForScannedSession()
-                                    nav.popBackStack("receive", inclusive = false)
+                                    if (!nav.popBackStack("receive", inclusive = false)) {
+                                        nav.navigate("receive") {
+                                            popUpTo("scan") { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 } else {
                                     Toast.makeText(activity, "This is not a valid or current BQ Sqwad Share QR code.", Toast.LENGTH_LONG).show()
                                 }
@@ -1019,8 +1024,12 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     }
     DisposableEffect(nav) {
         onDispose {
-            // Navigating from Receive to its QR scanner is not the end of the receive session.
-            if (nav.currentBackStackEntry?.destination?.route != "scan") {
+            // Keep a connected pairing alive while the user opens the picker, chat or transfer history.
+            // Only tear it down when leaving the transfer workflow entirely.
+            val route = nav.currentBackStackEntry?.destination?.route
+            if (!vm.chatSessionReady.value &&
+                route !in setOf("scan", "picker", "receive", "send", "chat", "history")
+            ) {
                 vm.stopReceiveSession()
             }
         }
