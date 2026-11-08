@@ -1534,6 +1534,7 @@ private fun Clone(nav: NavHostController) {
 
 @Composable
 private fun Computer(vm: ShareViewModel) {
+    val context = LocalContext.current
     var url by remember { mutableStateOf<String?>(null) }
     var selectedUris by remember { mutableStateOf(emptyList<Uri>()) }
     var includeInstaller by remember { mutableStateOf(false) }
