@@ -410,6 +410,16 @@ class WifiDirectTransport @Inject constructor(
                         _connectionStage.value = if (_connected.value) ConnectionStage.GROUP_CONNECTED else ConnectionStage.IDLE
                     }
                 }
+                if (!closed.get() && _connected.value && _groupInfo.value?.isGroupOwner == false) {
+                    executor.execute {
+                        try {
+                            Thread.sleep(400L)
+                            if (!closed.get() && _connected.value && !_linkReady.value) requestConnectionInfo()
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                        }
+                    }
+                }
                 throw failure
             }
         }
