@@ -51,9 +51,28 @@ import com.bqsqwad.share.design.QR_SIZE
 import com.bqsqwad.share.design.ScanFrame
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** Process-wide analyzer resources: CameraX may finish dispatching frames after a scanner screen is disposed. */
+private object QrScannerResources {
+    val analyzerExecutor: ExecutorService by lazy {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "bq-qr-analyzer").apply { isDaemon = true }
+        }
+    }
+    val scanner: BarcodeScanner by lazy {
+        BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build(),
+        )
+    }
+}
 
 @Composable
 fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
@@ -104,12 +123,13 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
         return
     }
 
-    val executor = remember { Executors.newSingleThreadExecutor() }
-    val scanner: BarcodeScanner = remember { BarcodeScanning.getClient() }
+    val executor = QrScannerResources.analyzerExecutor
+    val scanner: BarcodeScanner = QrScannerResources.scanner
     val active = remember { AtomicBoolean(true) }
     val completed = remember { AtomicBoolean(false) }
     val processing = remember { AtomicBoolean(false) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var imageAnalysis by remember { mutableStateOf<ImageAnalysis?>(null) }
     var cameraAttempt by remember { mutableStateOf(0) }
 
     DisposableEffect(lifecycleOwner, scanner, executor) {
@@ -117,11 +137,14 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
         onDispose {
             active.set(false)
             runCatching { camera?.cameraControl?.enableTorch(false) }
+            // Stop CameraX from scheduling frames before releasing its use cases.
+            // The executor and ML Kit scanner are process-wide and intentionally remain alive:
+            // a queued CameraX frame must never target a shut-down executor or closed scanner.
+            runCatching { imageAnalysis?.clearAnalyzer() }
             runCatching { cameraProvider?.unbindAll() }
+            imageAnalysis = null
             camera = null
             cameraProvider = null
-            runCatching { executor.shutdownNow() }
-            runCatching { scanner.close() }
         }
     }
 
@@ -145,6 +168,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
                                 val analysis = ImageAnalysis.Builder()
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                     .build()
+                                imageAnalysis = analysis
                                 analysis.setAnalyzer(executor) { proxy ->
                                     val mediaImage = proxy.image
                                     if (mediaImage == null || !active.get() || completed.get() ||
@@ -274,7 +298,9 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> Unit) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (error != null) {
                 Button(onClick = {
+                    runCatching { imageAnalysis?.clearAnalyzer() }
                     runCatching { cameraProvider?.unbindAll() }
+                    imageAnalysis = null
                     camera = null
                     cameraProvider = null
                     error = null
