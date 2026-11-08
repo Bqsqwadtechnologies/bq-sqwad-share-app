@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -677,7 +677,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
         Icons.Filled.Apps,
         Icons.Filled.MusicNote,
         Icons.Filled.PhotoLibrary,
-        Icons.Filled.Contacts,
+        Icons.Filled.PersonAdd,
         Icons.Filled.FolderOpen,
         Icons.Filled.VideoLibrary,
         Icons.Filled.Send,
