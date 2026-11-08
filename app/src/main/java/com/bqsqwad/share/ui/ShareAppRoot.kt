@@ -503,6 +503,8 @@ private fun GlobalMusicBar() {
     val context = LocalContext.current
     var player by remember { mutableStateOf<MediaController?>(null) }
     var playing by remember { mutableStateOf(false) }
+    var canPrevious by remember { mutableStateOf(false) }
+    var canNext by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf<String?>(null) }
     val future = remember(context) {
         val token = SessionToken(context, ComponentName(context, SharePlaybackService::class.java))
@@ -516,6 +518,8 @@ private fun GlobalMusicBar() {
         val active = player ?: return@DisposableEffect onDispose { }
         fun refresh() {
             playing = active.isPlaying
+            canPrevious = active.hasPreviousMediaItem()
+            canNext = active.hasNextMediaItem()
             title = active.currentMediaItem?.mediaMetadata?.title?.toString()
         }
         val listener = object : Player.Listener {
@@ -536,8 +540,36 @@ private fun GlobalMusicBar() {
                     Text("Now playing", style = MaterialTheme.typography.labelSmall)
                     Text(title ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 }
-                TextButton(onClick = { if (active.isPlaying) active.pause() else active.play() }) { Text(if (playing) "Pause" else "Play") }
-                TextButton(onClick = { active.stop(); active.clearMediaItems(); title = null; playing = false }) { Text("Stop") }
+                IconButton(
+                    enabled = canPrevious,
+                    onClick = { active.seekToPreviousMediaItem() },
+                ) {
+                    Icon(
+                        androidx.compose.material.icons.filled.SkipPrevious,
+                        contentDescription = "Previous track",
+                        tint = if (canPrevious) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { if (playing) active.pause() else active.play() }) {
+                    Icon(
+                        if (playing) androidx.compose.material.icons.filled.Pause else androidx.compose.material.icons.filled.PlayArrow,
+                        contentDescription = if (playing) "Pause music" else "Play music",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                IconButton(
+                    enabled = canNext,
+                    onClick = { active.seekToNextMediaItem() },
+                ) {
+                    Icon(
+                        androidx.compose.material.icons.filled.SkipNext,
+                        contentDescription = "Next track",
+                        tint = if (canNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { active.stop(); active.clearMediaItems(); title = null; playing = false; canPrevious = false; canNext = false }) {
+                    Icon(androidx.compose.material.icons.filled.Stop, contentDescription = "Stop music")
+                }
             }
         }
     }
