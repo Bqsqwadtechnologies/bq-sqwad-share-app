@@ -68,6 +68,8 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
     val wifiPeers by vm.wifiDirect.peers.collectAsState()
     val wifiConnected by vm.wifiDirect.connected.collectAsState()
     val wifiLinkReady by vm.wifiDirect.linkReady.collectAsState()
+    val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
+    val wifiGroupInfo by vm.wifiDirect.groupInfo.collectAsState()
     val wifiError by vm.wifiDirect.error.collectAsState()
     val wifiActionError by vm.wifiDirectActionError.collectAsState()
 
@@ -81,11 +83,25 @@ fun DeviceHubScreen(nav: NavHostController, vm: ShareViewModel) {
         Text("Wi-Fi Direct · native Android", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(when { wifiLinkReady -> "Wi-Fi Direct data channel ready"; wifiConnected -> "Wi-Fi Direct group connected · opening data channel…"; else -> "Not connected" })
+                Text(when (wifiStage) {
+                    com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DISCOVERING -> "Searching for Wi-Fi Direct devices…"
+                    com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING -> "Negotiating Wi-Fi Direct connection…"
+                    com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.GROUP_CONNECTED -> "Wi-Fi Direct group connected · opening data channel…"
+                    com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DATA_CHANNEL_READY -> "TCP channel connected · secure pairing required"
+                    else -> "Not connected"
+                })
                 Text(
-                    "Native peer discovery, group negotiation and TCP data-channel setup are now connected. The existing Nearby-based Send, Receive and chat flows have not yet been switched to this channel.",
+                    when {
+                        !wifiConnected -> "No Wi-Fi Direct group is connected."
+                        wifiLinkReady -> "Transport connected. Device authentication and encrypted application-session readiness are not yet established, so file and chat workflows must not use this channel yet."
+                        else -> "Wi-Fi Direct group is connected, but the TCP data channel is not ready."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                 )
+                wifiGroupInfo?.let { info ->
+                    Text(if (info.isGroupOwner) "This device is the group owner." else "This device is the group client.", style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { runWithWifiPermission(vm::discoverWifiDirect) }) { Text("Find devices") }
                     OutlinedButton(onClick = { runWithWifiPermission(vm::createWifiDirectGroup) }, enabled = !wifiConnected) {
