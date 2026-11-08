@@ -533,6 +533,8 @@ class WifiDirectTransport @Inject constructor(
                                 link.tcpNoDelay = true
                                 link.keepAlive = true
                                 link.soTimeout = SOCKET_TIMEOUT_MS
+                                link.sendBufferSize = 512 * 1024
+                                link.receiveBufferSize = 512 * 1024
                                 val dataLink = Link(link, DataInputStream(BufferedInputStream(link.getInputStream(), 256 * 1024)), DataOutputStream(BufferedOutputStream(link.getOutputStream(), 256 * 1024)))
                                 synchronized(lock) {
                                     if (closed.get() || _groupInfo.value?.groupFormed != true) {
@@ -644,8 +646,8 @@ class WifiDirectTransport @Inject constructor(
             socket.soTimeout = SOCKET_TIMEOUT_MS
             socket.sendBufferSize = 512 * 1024
             socket.receiveBufferSize = 512 * 1024
-            Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream())),
-                DataOutputStream(BufferedOutputStream(socket.getOutputStream()))).also {
+            Link(socket, DataInputStream(BufferedInputStream(socket.getInputStream(), 256 * 1024)),
+                DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 256 * 1024))).also {
                 synchronized(lock) {
                     if (closed.get() || _groupInfo.value?.groupFormed != true) {
                         it.close()
