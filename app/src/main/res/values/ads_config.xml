@@ -2,7 +2,6 @@
 <resources>
     <string name="admob_app_id" translatable="false">ca-app-pub-2748789567113929~9250342978</string>
     <string name="ad_unit_home_banner" translatable="false">ca-app-pub-2748789567113929/3184852834</string>
-    <string name="ad_unit_home_native" translatable="false">ca-app-pub-2748789567113929/4105208956</string>
     <string name="ad_unit_history_banner" translatable="false">ca-app-pub-2748789567113929/2610137763</string>
     <string name="ad_unit_apps_native" translatable="false">ca-app-pub-2748789567113929/7661310589</string>
     <string name="ad_unit_history_native" translatable="false">ca-app-pub-2748789567113929/8792402730</string>
