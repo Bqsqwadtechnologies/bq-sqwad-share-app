@@ -1049,33 +1049,29 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
 @Composable
 private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
-    val incoming by vm.nearby.incoming.collectAsState()
-    val connecting by vm.nearby.connecting.collectAsState()
+    val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
+    val wifiConnected by vm.wifiDirect.connected.collectAsState()
+    val connecting = if (wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING) setOf("pending") else emptySet()
     val incomingMessage by vm.incomingTransferMessage.collectAsState()
-    val connectionError by vm.nearby.connectionError.collectAsState()
+    val connectionError by vm.wifiDirect.error.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
-    val advertising by vm.nearby.advertising.collectAsState()
-    val advertisingError by vm.nearby.advertisingError.collectAsState()
+    val advertising = wifiConnected
+    val advertisingError by vm.wifiDirect.error.collectAsState()
     var remainingSeconds by remember { mutableStateOf(0L) }
     var nearbyPermissionsGranted by remember { mutableStateOf(false) }
     val requiredReceivePermissions = remember {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_ADVERTISE, android.Manifest.permission.NEARBY_WIFI_DEVICES)
-        } else if (android.os.Build.VERSION.SDK_INT >= 31) {
-            arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_ADVERTISE)
-        } else {
-            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+        else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
     fun startReceivingSafely() {
         runCatching { vm.startReceiveSession() }.onFailure {
-            Toast.makeText(context, "Could not start receiving. Check Nearby permissions and try again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Could not start receiving. Check Wi-Fi Direct permissions and try again.", Toast.LENGTH_LONG).show()
         }
     }
     val receivePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
         if (nearbyPermissionsGranted) startReceivingSafely()
-        else Toast.makeText(context, "Allow the requested nearby-device permissions to receive files.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, "Allow Nearby devices permission to receive files.", Toast.LENGTH_LONG).show()
     }
     LaunchedEffect(requiredReceivePermissions) {
         nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
@@ -1108,7 +1104,7 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
         if (!nearbyPermissionsGranted) {
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Nearby permissions are needed to receive files.")
+                    Text("Wi-Fi Direct permission is needed to receive files.")
                     Button(onClick = {
                         val missing = MediaPermissions.missing(context, requiredReceivePermissions)
                         if (missing.isNotEmpty()) receivePermissions.launch(missing) else {
@@ -1150,7 +1146,7 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
         connectionError?.let { error ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Nearby connection could not be completed", style = MaterialTheme.typography.titleSmall)
+                    Text("Wi-Fi Direct connection could not be completed", style = MaterialTheme.typography.titleSmall)
                     Text(error, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -1158,7 +1154,7 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
         advertisingError?.let { error ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Nearby advertising could not start", style = MaterialTheme.typography.titleSmall)
+                    Text("Wi-Fi Direct group could not be created", style = MaterialTheme.typography.titleSmall)
                     Text(error, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -1192,10 +1188,10 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     when {
-                        advertisingError != null -> "The receive code is unavailable until Nearby advertising starts."
-                        nearbyPermissionsGranted && expiresAt > 0L -> "Starting Nearby advertising…"
+                        advertisingError != null -> "The receive code is unavailable until Wi-Fi Direct group is ready."
+                        nearbyPermissionsGranted && expiresAt > 0L -> "Starting Wi-Fi Direct…"
                         nearbyPermissionsGranted -> "No active receive session. Generate a new code to receive files."
-                        else -> "Grant Nearby permissions to create a receive code."
+                        else -> "Grant Wi-Fi Direct permission to create a receive code."
                     }
                 )
             }
@@ -1206,25 +1202,10 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
             }
         } else {
             Button(onClick = { receivePermissions.launch(requiredReceivePermissions) }) {
-                Text("Grant Nearby permissions")
+                Text("Grant Wi-Fi Direct permission")
             }
         }
         Text("${stringResource(R.string.verification)}: ${vm.verification}")
-        incoming?.let { req ->
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.accept_title))
-            Text("Device: ${req.name}\nNearby verification digits: ${req.info}")
-            Text(
-                "Compare these digits with the other phone before accepting. Accept only when they match.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row {
-                Button(onClick = { vm.nearby.accept(req.endpointId) }) { Text(stringResource(R.string.accept)) }
-                Spacer(Modifier.size(8.dp))
-                OutlinedButton(onClick = { vm.nearby.reject(req.endpointId) }) { Text(stringResource(R.string.decline)) }
-                TextButton(onClick = { vm.block(req.name); vm.nearby.reject(req.endpointId) }) { Text(stringResource(R.string.block)) }
-            }
-        }
     }
 }
 
