@@ -50,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +68,8 @@ import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
 import com.bqsqwad.share.media.SharePlaybackService
 import com.bqsqwad.share.R
+import com.bqsqwad.share.ShareViewModel
+import androidx.navigation.NavHostController
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,6 +95,14 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     var playbackSpeed by remember { mutableStateOf(1f) }
 
     fun hasMediaPermission(): Boolean = MediaPermissions.hasMedia(context, kind)
+
+    val deleteSelectedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val deletedKeys = selectedMediaKeys.toSet()
+            media = media.filterNot { it.key in deletedKeys }
+            selectedMediaKeys.clear()
+        }
+    }
 
     val deleteSelectedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
