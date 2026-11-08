@@ -625,7 +625,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
 
     LaunchedEffect(showSystemApps) {
         installedApps = withContext(Dispatchers.IO) {
-            MediaRepository.loadApps(context, showSystemApps)
+            MediaRepository.loadApps(context)
+                .filter { it.isSystem == showSystemApps }
                 .distinctBy { it.packageName }
                 .sortedBy { it.label.lowercase() }
         }
@@ -1368,7 +1369,8 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
                     }
                     Text("BQ Sqwad Share follows Android's system animation and accessibility preferences.")
                     TextButton(onClick = {
-                        ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                            .onFailure { Toast.makeText(ctx, "Android accessibility settings are unavailable on this device.", Toast.LENGTH_LONG).show() }
                     }) { Text("Open Android accessibility settings") }
                 }
             }

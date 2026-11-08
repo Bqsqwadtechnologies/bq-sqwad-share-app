@@ -138,7 +138,18 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     LaunchedEffect(permissionGranted, kind) {
         if (permissionGranted) {
             loading = true
-            media = withContext(Dispatchers.IO) { MediaRepository.load(context, kind) }
+            try {
+                media = withContext(Dispatchers.IO) { MediaRepository.load(context, kind) }
+            } catch (failure: kotlinx.coroutines.CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                media = emptyList()
+                android.widget.Toast.makeText(context, "This media library could not be opened. Check permission and try again.", android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                loading = false
+            }
+        } else {
+            media = emptyList()
             loading = false
         }
     }

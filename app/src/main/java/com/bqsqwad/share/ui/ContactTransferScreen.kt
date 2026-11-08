@@ -38,6 +38,7 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) }
     var contacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val selected = remember { mutableStateListOf<String>() }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
@@ -56,22 +57,34 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
     LaunchedEffect(granted) {
         if (granted) {
             loading = true
-            contacts = withContext(Dispatchers.IO) {
-                val resolver = context.contentResolver
-                val rows = mutableListOf<DeviceContact>()
-                resolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME), null, null, ContactsContract.Contacts.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val id = cursor.getString(0)
-                        val name = cursor.getString(1).orEmpty().ifBlank { "Unnamed contact" }
-                        val phones = mutableListOf<String>()
-                        val emails = mutableListOf<String>()
-                        resolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?", arrayOf(id), null)?.use { c -> while (c.moveToNext()) phones += c.getString(0).orEmpty() }
-                        resolver.query(ContactsContract.CommonDataKinds.Email.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS), ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", arrayOf(id), null)?.use { c -> while (c.moveToNext()) emails += c.getString(0).orEmpty() }
-                        rows += DeviceContact(id, name, phones.distinct(), emails.distinct())
+            loadError = null
+            try {
+                contacts = withContext(Dispatchers.IO) {
+                    val resolver = context.contentResolver
+                    val rows = mutableListOf<DeviceContact>()
+                    resolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME), null, null, ContactsContract.Contacts.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val id = cursor.getString(0)
+                            val name = cursor.getString(1).orEmpty().ifBlank { "Unnamed contact" }
+                            val phones = mutableListOf<String>()
+                            val emails = mutableListOf<String>()
+                            resolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?", arrayOf(id), null)?.use { c -> while (c.moveToNext()) phones += c.getString(0).orEmpty() }
+                            resolver.query(ContactsContract.CommonDataKinds.Email.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS), ContactsContract.CommonDataKinds.Email.CONTACT_ID + "=?", arrayOf(id), null)?.use { c -> while (c.moveToNext()) emails += c.getString(0).orEmpty() }
+                            rows += DeviceContact(id, name, phones.distinct(), emails.distinct())
+                        }
                     }
+                    rows
                 }
-                rows
+            } catch (failure: kotlinx.coroutines.CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                contacts = emptyList()
+                loadError = "Contacts could not be loaded. Check contact permission and try again."
+            } finally {
+                loading = false
             }
+        } else {
+            contacts = emptyList()
             loading = false
         }
     }
@@ -90,6 +103,7 @@ fun ContactTransferScreen(nav: NavHostController, vm: ShareViewModel) {
         } else {
             OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search contacts") })
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            loadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${selected.size} selected", Modifier.weight(1f))
                 IconButton(onClick = {

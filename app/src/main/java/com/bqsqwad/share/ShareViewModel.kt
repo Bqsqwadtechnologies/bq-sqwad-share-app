@@ -141,6 +141,7 @@ class ShareViewModel @Inject constructor(
     val pendingLocalFiles = MutableStateFlow<List<File>>(emptyList())
     val autoSendPending = MutableStateFlow(false)
     val scannedReceiveCode = MutableStateFlow("")
+    val scanCodeCheck = MutableStateFlow("")
     val verification: String get() = SessionCrypto.fingerprint(sessionKey)
     val keyText: String get() = SessionCrypto.keyToString(sessionKey)
     val chatSessionReady = MutableStateFlow(false)
@@ -264,6 +265,7 @@ class ShareViewModel @Inject constructor(
         while (next == previous) next = SessionCrypto.sixDigitCode()
         sessionCode = next
         scannedReceiveCode.value = ""
+        scanCodeCheck.value = ""
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(null)
         chatSessionReady.value = false
@@ -325,6 +327,7 @@ class ShareViewModel @Inject constructor(
         sessionCode = ""
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
+        scanCodeCheck.value = ""
         wifiDirect.removeGroup()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
@@ -379,12 +382,12 @@ class ShareViewModel @Inject constructor(
         }
     }.getOrDefault(false)
 
-    fun storage(): Pair<Long, Long> {
+    fun storage(): Pair<Long, Long> = runCatching {
         val stat = StatFs(context.filesDir.absolutePath)
         val total = stat.blockCountLong * stat.blockSizeLong
         val free = stat.availableBlocksLong * stat.blockSizeLong
-        return free to total
-    }
+        free to total
+    }.getOrDefault(0L to 0L)
 
     private suspend fun publishReceivedPhotoToGallery(file: File, mime: String) = withContext(Dispatchers.IO) {
         if (android.os.Build.VERSION.SDK_INT < 29 || !file.isFile || !mime.startsWith("image/")) return@withContext
