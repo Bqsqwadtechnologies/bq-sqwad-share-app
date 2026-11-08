@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -449,6 +451,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageLabels.size })
     val scope = rememberCoroutineScope()
     var installedApps by remember { mutableStateOf<List<ShareAppItem>>(emptyList()) }
+    var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
     val context = LocalContext.current
     val transferHistory by vm.history.collectAsState()
     val incomingCount by vm.incomingTransferCount.collectAsState()
@@ -520,36 +523,95 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
         ) { page ->
             when (page) {
                 0 -> {
-                    val visibleApps = installedApps
                     when {
                         installedApps.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
-                        visibleApps.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No installed apps were found.")
-                        }
-                        else -> LazyColumn(
-                            Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            itemsIndexed(visibleApps, key = { _, app -> app.packageName }) { _, app ->
-                                val appIcon = remember(app.packageName) {
-                                    runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
+                        else -> Column(Modifier.fillMaxSize()) {
+                            if (selectedApps.isNotEmpty()) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("${selectedApps.size} selected", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                    TextButton(onClick = {
+                                        val chosen = installedApps.filter { it.packageName in selectedApps }
+                                        val apkFiles = chosen.flatMap { it.apkPaths }.map(::File).filter { it.isFile }
+                                        if (apkFiles.isEmpty()) {
+                                            Toast.makeText(context, "The selected apps do not have readable APK files.", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            vm.queueLocalFiles(apkFiles, autoSend = true)
+                                            nav.navigate("send")
+                                        }
+                                    }) {
+                                        Icon(Icons.Filled.Send, contentDescription = "Send selected apps")
+                                        Text("Send")
+                                    }
+                                    TextButton(onClick = { nav.navigate("receive") }) {
+                                        Icon(Icons.Filled.Download, contentDescription = "Receive files")
+                                        Text("Receive")
+                                    }
+                                    IconButton(onClick = { selectedApps = emptySet() }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
+                                    }
                                 }
                                 Row(
-                                    Modifier.fillMaxWidth().height(64.dp).clickable {
-                                        val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                                        if (launchIntent != null) runCatching { context.startActivity(launchIntent) }
-                                    }.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.End,
                                 ) {
-                                    if (appIcon != null) Image(appIcon, contentDescription = app.label, modifier = Modifier.size(38.dp))
-                                    else androidx.compose.material3.Icon(Icons.Filled.PhoneAndroid, contentDescription = app.label, modifier = Modifier.size(38.dp))
-                                    Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                    TextButton(onClick = {
+                                        selectedApps = if (selectedApps.size == installedApps.size) emptySet()
+                                            else installedApps.map { it.packageName }.toSet()
+                                    }) { Text(if (selectedApps.size == installedApps.size) "Clear all" else "Select all") }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            }
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(4),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items( installedApps, key = { it.packageName }) { app ->
+                                    val isSelected = app.packageName in selectedApps
+                                    val appIcon = remember(app.packageName) {
+                                        runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
+                                    }
+                                    Column(
+                                        Modifier.fillMaxWidth().combinedClickable(
+                                            onClick = {
+                                                if (selectedApps.isNotEmpty()) {
+                                                    selectedApps = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName
+                                                } else {
+                                                    val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                                                    if (launchIntent != null) runCatching { context.startActivity(launchIntent) }
+                                                }
+                                            },
+                                            onLongClick = {
+                                                selectedApps = selectedApps + app.packageName
+                                                appHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                        ).padding(horizontal = 2.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.TopEnd) {
+                                            if (appIcon != null) Image(appIcon, contentDescription = app.label, modifier = Modifier.size(38.dp))
+                                            else Icon(Icons.Filled.PhoneAndroid, contentDescription = app.label, modifier = Modifier.size(38.dp))
+                                            if (isSelected) {
+                                                Icon(Icons.Filled.Close, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        Text(
+                                            app.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 2,
+                                            minLines = 2,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
