@@ -904,237 +904,133 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     }
 
 @Composable
-private fun Send(nav: NavHostController, vm: ShareViewModel) {
+private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: String, autoSendOnConnect: Boolean) {
     val context = LocalContext.current
-    val wifiConnected by vm.wifiDirect.connected.collectAsState()
-    val wifiError by vm.wifiDirect.error.collectAsState()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val qr by vm.pairingQr.collectAsState()
+    val hostBusy by vm.hostBusy.collectAsState()
+    val joinBusy by vm.joinBusy.collectAsState()
+    val joinStatus by vm.joinStatus.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
-    val requiredPermissions = remember {
-        if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
-        else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    var permissionDenied by remember { mutableStateOf(false) }
+    val secureReady by vm.chatSessionReady.collectAsState()
+    val scanned by vm.scannedReceiveCode.collectAsState()
+    val message by vm.incomingTransferMessage.collectAsState()
+    val wifiError by vm.wifiDirect.error.collectAsState()
+    val connectedPeers by vm.connectedPeerIds.collectAsState()
+    val queuedUris by vm.pendingUris.collectAsState()
+    val queuedFiles by vm.pendingLocalFiles.collectAsState()
+    val autoSend by vm.autoSendPending.collectAsState()
+    var permissionsOk by remember { mutableStateOf(AppPermissions.coreGranted(context)) }
     var remainingSeconds by remember { mutableStateOf(0L) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        permissionDenied = MediaPermissions.missing(context, requiredPermissions).isNotEmpty()
-        if (!permissionDenied) vm.startSendSession()
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) permissionsOk = AppPermissions.coreGranted(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(requiredPermissions) {
-        val missing = MediaPermissions.missing(context, requiredPermissions)
-        permissionDenied = missing.isNotEmpty()
-        if (missing.isEmpty()) vm.startSendSession() else permissionLauncher.launch(missing)
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionsOk = AppPermissions.coreGranted(context)
+    }
+
+    LaunchedEffect(permissionsOk) {
+        if (permissionsOk && scanned.isBlank() && !secureReady && !joinBusy &&
+            (qr.isBlank() || expiresAt <= System.currentTimeMillis())
+        ) vm.startHostSession()
     }
     LaunchedEffect(expiresAt) {
         while (expiresAt > 0L) {
             remainingSeconds = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            if (remainingSeconds <= 0L) {
-                vm.expireReceiveSessionIfNeeded()
-                break
-            }
+            if (remainingSeconds <= 0L) { vm.expireReceiveSessionIfNeeded(); break }
             delay(1000L)
         }
     }
-    val code = if (wifiConnected && expiresAt > System.currentTimeMillis() && remainingSeconds > 0L) vm.sessionCode else ""
-    val payload = if (code.isNotBlank()) "bqsqwad://share?code=$code&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
+    LaunchedEffect(secureReady, autoSend, queuedUris, queuedFiles, connectedPeers) {
+        val peer = connectedPeers.firstOrNull()
+        if (autoSendOnConnect && secureReady && autoSend && peer != null && (queuedUris.isNotEmpty() || queuedFiles.isNotEmpty())) {
+            vm.sendQueuedFiles(peer)
+            nav.navigate("history") { launchSingleTop = true }
+        }
+    }
+    DisposableEffect(nav) {
+        onDispose {
+            val route = nav.currentBackStackEntry?.destination?.route
+            if (!vm.chatSessionReady.value && route !in setOf("scan", "picker", "receive", "send", "chat", "history")) {
+                vm.stopReceiveSession()
+            }
+        }
+    }
 
     Column(
-        Modifier.fillMaxSize().padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        if (code.isNotBlank()) {
-            Image(
-                bitmap = qrBitmap(payload).asImageBitmap(),
-                contentDescription = "Connection QR code",
-                modifier = Modifier.size(QR_SIZE),
-            )
-            Text(code, style = MaterialTheme.typography.headlineLarge)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                IconButton(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share connection code", code))
-                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
-                }) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy connection code")
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        when {
+            !permissionsOk -> {
+                Text("Allow Camera and Nearby devices so the two phones can connect without internet.")
+                Button(onClick = {
+                    val missing = AppPermissions.missingCore(context)
+                    if (missing.isNotEmpty()) permissionLauncher.launch(missing) else permissionsOk = true
+                }) { Text("Allow permissions") }
+                TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Settings") }
+            }
+            secureReady -> {
+                Text("Connected securely", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Send, contentDescription = null)
+                    Text("Choose files to send")
                 }
-                Text("%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
-                IconButton(onClick = { vm.startSendSession() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh connection code")
+                OutlinedButton(onClick = { vm.stopReceiveSession() }, modifier = Modifier.fillMaxWidth()) { Text("Disconnect") }
+            }
+            joinBusy -> {
+                CircularProgressIndicator()
+                Text(joinStatus.ifBlank { "Connecting..." })
+            }
+            qr.isNotBlank() -> {
+                val bitmap = remember(qr) { qrBitmap(qr).asImageBitmap() }
+                Image(bitmap = bitmap, contentDescription = "Connection QR code", modifier = Modifier.size(QR_SIZE))
+                Text("Ask the other phone to scan this QR code", style = MaterialTheme.typography.bodyMedium)
+                Text(vm.sessionCode, style = MaterialTheme.typography.headlineMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Text("%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
+                    IconButton(onClick = { vm.startHostSession() }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh QR code") }
                 }
             }
-        } else {
-            CircularProgressIndicator()
-            Text(
-                when {
-                    permissionDenied -> "Camera and nearby-device permission is required."
-                    wifiError != null -> wifiError.orEmpty()
-                    else -> "Preparing connection QR…"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            if (permissionDenied) {
-                IconButton(onClick = {
-                    val missing = MediaPermissions.missing(context, requiredPermissions)
-                    if (missing.isNotEmpty()) permissionLauncher.launch(missing)
-                    else vm.startSendSession()
-                }) { Icon(Icons.Filled.Refresh, contentDescription = "Retry permissions") }
-            } else if (wifiError != null) {
-                IconButton(onClick = { vm.startSendSession() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Retry connection")
-                }
+            hostBusy -> {
+                CircularProgressIndicator()
+                Text("Preparing the connection...")
             }
+            else -> {
+                Text("Ready to connect.")
+                Button(onClick = { vm.startHostSession() }) { Text("Show my QR code") }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT <= 32 && qr.isBlank() && !hostBusy) WifiConnectionControls()
+        if (permissionsOk && !secureReady && !joinBusy) {
+            OutlinedButton(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                Text("Scan the other phone's QR code")
+            }
+        }
+        (message.takeIf { it.isNotBlank() } ?: wifiError)?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
         }
     }
 }
 
 @Composable
-private fun Receive(nav: NavHostController, vm: ShareViewModel) {
+private fun OneTimePermissionRequest() {
     val context = LocalContext.current
-    val expiresAt by vm.receiveExpiresAt.collectAsState()
-    val scannedReceiveCode by vm.scannedReceiveCode.collectAsState()
-    val incomingMessage by vm.incomingTransferMessage.collectAsState()
-    val connectionError by vm.wifiDirect.error.collectAsState()
-    val secureReady by vm.chatSessionReady.collectAsState()
-    var scanCode by remember { mutableStateOf(vm.scanCodeCheck.value) }
-    var remainingSeconds by remember { mutableStateOf(0L) }
-    var nearbyPermissionsGranted by remember { mutableStateOf(false) }
-    val requiredPermissions = remember {
-        if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
-        else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    fun startReceiving() {
-        scanCode = ""
-        vm.scanCodeCheck.value = ""
-        runCatching { vm.startReceiveSession() }.onFailure {
-            Toast.makeText(context, "Could not start receive session. Check permissions and Wi-Fi.", Toast.LENGTH_LONG).show()
-        }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        nearbyPermissionsGranted = MediaPermissions.missing(context, requiredPermissions).isEmpty()
-        if (nearbyPermissionsGranted) startReceiving()
-    }
-    LaunchedEffect(requiredPermissions) {
-        val missing = MediaPermissions.missing(context, requiredPermissions)
-        nearbyPermissionsGranted = missing.isEmpty()
-        if (nearbyPermissionsGranted) {
-            // Restoring Receive after scanning must not regenerate the code or discard the scanned key.
-            if (vm.receiveExpiresAt.value <= System.currentTimeMillis() || vm.sessionCode.isBlank()) {
-                startReceiving()
-            }
-        } else {
-            permissionLauncher.launch(missing)
-        }
-    }
-    DisposableEffect(nav) {
-        onDispose {
-            // Keep a connected pairing alive while the user opens the picker, chat or transfer history.
-            // Only tear it down when leaving the transfer workflow entirely.
-            val route = nav.currentBackStackEntry?.destination?.route
-            if (!vm.chatSessionReady.value &&
-                route !in setOf("scan", "picker", "receive", "send", "chat", "history")
-            ) {
-                vm.stopReceiveSession()
-            }
-        }
-    }
-    LaunchedEffect(expiresAt) {
-        while (expiresAt > 0L) {
-            remainingSeconds = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            if (remainingSeconds <= 0L) {
-                vm.expireReceiveSessionIfNeeded()
-                break
-            }
-            delay(1000L)
-        }
-    }
-    Column(
-        Modifier.fillMaxSize().padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text("Receive files", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Scan the QR code displayed on the sending phone. The QR scanner and torch open from here.",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(vertical = 12.dp),
-        )
-        OutlinedTextField(
-            value = scanCode,
-            onValueChange = { value ->
-                scanCode = value.filter(Char::isDigit).take(6)
-                vm.scanCodeCheck.value = scanCode
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Connection code / password") },
-            placeholder = { Text("Enter the 6-digit code (optional)") },
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-            ),
-        )
-        if (scannedReceiveCode.isNotBlank()) {
-            Text(
-                "QR accepted · connection code $scannedReceiveCode",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            Text(
-                if (secureReady) "Secure connection ready." else "Waiting for the sending phone to connect…",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else if (nearbyPermissionsGranted && connectionError == null) {
-            Text(
-                "Ready to scan. Keep both phones nearby and on Wi-Fi.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-        }
-        if (remainingSeconds > 0L) {
-            Text(
-                "Session expires in %02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        if (!nearbyPermissionsGranted || connectionError != null) {
-            Text(
-                connectionError ?: "Nearby-device permission is required.",
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            TextButton(onClick = {
-                val missing = MediaPermissions.missing(context, requiredPermissions)
-                if (missing.isNotEmpty()) permissionLauncher.launch(missing)
-                else {
-                    nearbyPermissionsGranted = true
-                    startReceiving()
-                }
-            }) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
-                Text("Retry receive setup")
-            }
-        }
-        if (incomingMessage.isNotBlank()) {
-            Text(incomingMessage, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-        }
-        Button(
-            onClick = { nav.navigate("scan") },
-            enabled = nearbyPermissionsGranted,
-            modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-        ) {
-            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-            Text("Scan sender's QR code")
-        }
-        if (secureReady) {
-            Button(
-                onClick = { nav.navigate("picker") },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Send, contentDescription = null)
-                Text("Choose files to send")
-            }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("bq_permissions", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("asked_v1", false)) {
+            prefs.edit().putBoolean("asked_v1", true).apply()
+            val missing = AppPermissions.missingAll(context)
+            if (missing.isNotEmpty()) launcher.launch(missing)
         }
     }
 }
@@ -1977,10 +1873,15 @@ private fun Debug(ads: AdManager) {
 }
 
 private fun qrBitmap(text: String): Bitmap {
-    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 512, 512)
-    val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
-    for (x in 0 until 512) for (y in 0 until 512) {
-        bmp.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE)
+    val hints = mapOf(
+        com.google.zxing.EncodeHintType.MARGIN to 1,
+        com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M,
+    )
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 640, 640, hints)
+    val width = matrix.width
+    val height = matrix.height
+    val pixels = IntArray(width * height) { index ->
+        if (matrix.get(index % width, index / width)) AndroidColor.BLACK else AndroidColor.WHITE
     }
-    return bmp
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 }
