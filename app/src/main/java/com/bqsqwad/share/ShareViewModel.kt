@@ -174,49 +174,66 @@ class ShareViewModel @Inject constructor(
     init {
         viewModelScope.launch(vmHandler) {
             wifiDirect.incomingMessages.collect { encrypted ->
-                val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
-                val plain = runCatching { cipher.decrypt(encrypted) }.getOrElse {
-                    incomingTransferMessage.value = "Secure Wi-Fi Direct pairing failed. Scan the current QR code and reconnect."
-                    rejectUnpairedPeer("Secure Wi-Fi Direct pairing failed. Select the intended phone and try again.")
-                    return@collect
+                try {
+                    val cipher = secureWifiCipher.get() ?: ensureWifiCipher() ?: return@collect
+                    val plain = runCatching { cipher.decrypt(encrypted) }.getOrElse {
+                        incomingTransferMessage.value = "Secure pairing failed. Scan the current QR code and reconnect."
+                        rejectUnpairedPeer("Secure pairing failed. Scan the current QR code and reconnect.")
+                        return@collect
+                    }
+                    wifiIncomingFrames.emit(plain)
+                    if (handleWifiDirectControl(plain)) return@collect
+                    if (handleChatPayload(wifiPeerId, plain)) return@collect
+                    if (!chatSessionReady.value) return@collect
+                    handleResumableFrame(wifiPeerId, plain)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    Log.w("ShareViewModel", "Incoming frame handling failed", failure)
                 }
-                wifiIncomingFrames.emit(plain)
-                if (handleWifiDirectControl(plain)) return@collect
-                if (handleChatPayload(wifiPeerId, plain)) return@collect
-                if (!chatSessionReady.value) return@collect
-                handleResumableFrame(wifiPeerId, plain)
             }
         }
         viewModelScope.launch(vmHandler) {
             wifiDirect.linkReady.collect { ready ->
-                if (!ready) {
-                    pairingTimeoutJob?.cancel()
-                    pairingTimeoutJob = null
-                    connectedPeerIds.value = emptySet()
-                    chatReadyEndpoints.value = emptySet()
-                    chatSessionReady.value = false
-                    val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
-                    // A TCP reconnect starts a fresh ordered record stream on both peers.
-                    secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
-                } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
-                    ensureWifiCipher()
-                    sendChatHello(wifiPeerId)
-                    pairingTimeoutJob?.cancel()
-                    pairingTimeoutJob = viewModelScope.launch(vmHandler) {
-                        delay(15_000L)
-                        if (!chatSessionReady.value && wifiDirect.linkReady.value) {
-                            rejectUnpairedPeer("The selected phone did not authenticate this QR session. Choose another device or scan again.")
+                try {
+                    if (!ready) {
+                        pairingTimeoutJob?.cancel()
+                        pairingTimeoutJob = null
+                        connectedPeerIds.value = emptySet()
+                        chatReadyEndpoints.value = emptySet()
+                        chatSessionReady.value = false
+                        val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
+                        secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
+                    } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
+                        ensureWifiCipher()
+                        sendChatHello(wifiPeerId)
+                        pairingTimeoutJob?.cancel()
+                        pairingTimeoutJob = viewModelScope.launch(vmHandler) {
+                            delay(15_000L)
+                            if (!chatSessionReady.value && wifiDirect.linkReady.value) {
+                                rejectUnpairedPeer("The other phone did not confirm the QR session. Scan again.")
+                            }
                         }
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    Log.w("ShareViewModel", "Link state handling failed", failure)
                 }
             }
         }
         viewModelScope.launch(vmHandler) {
             wifiDirect.groupInfo.collect { group ->
-                if (group == null && sessionWasAuthenticated.get() &&
-                    receiveExpiresAt.value > System.currentTimeMillis()
-                ) {
-                    invalidateWifiSession("The Wi-Fi Direct group ended. Generate a new QR code to start a fresh secure session.")
+                try {
+                    if (group == null && sessionWasAuthenticated.get() &&
+                        receiveExpiresAt.value > System.currentTimeMillis()
+                    ) {
+                        invalidateWifiSession("The connection ended. Show or scan a new QR code to reconnect.")
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    Log.w("ShareViewModel", "Group state handling failed", failure)
                 }
             }
         }
