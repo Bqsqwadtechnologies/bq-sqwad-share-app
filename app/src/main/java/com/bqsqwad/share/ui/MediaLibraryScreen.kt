@@ -513,7 +513,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                         ) {
                             Row(Modifier.fillMaxWidth().padding(if (selected) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (kind == "videos") {
-                                    AsyncImage(model = item.uri, contentDescription = item.name, modifier = Modifier.size(width = if (selected) 96.dp else 104.dp, height = if (selected) 58.dp else 64.dp))
+                                    VideoThumbnail(item.uri, item.name, Modifier.size(width = if (selected) 96.dp else 104.dp, height = if (selected) 58.dp else 64.dp))
                                 } else {
                                     androidx.compose.material3.Icon(Icons.Filled.MusicNote, contentDescription = "Music", modifier = Modifier.size(if (selected) 30.dp else 34.dp), tint = MaterialTheme.colorScheme.primary)
                                 }
