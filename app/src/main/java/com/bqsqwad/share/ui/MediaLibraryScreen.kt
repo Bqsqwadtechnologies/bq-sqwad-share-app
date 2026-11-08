@@ -360,6 +360,24 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
 
         if (permissionGranted && visibleMedia.isNotEmpty()) {
             Text("${visibleMedia.size} ${when (kind) { "music" -> "songs"; "photos" -> "photos"; else -> "videos" }}", style = MaterialTheme.typography.titleMedium)
+            if (selectedMediaKeys.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${selectedMediaKeys.size} selected", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = {
+                        val chosen = visibleMedia.filter { it.key in selectedMediaKeys }
+                        if (chosen.isNotEmpty() && vm != null && nav != null) {
+                            vm.queueFiles(chosen.map { it.uri }, autoSend = true)
+                            nav.navigate("send")
+                        }
+                    }, enabled = vm != null && nav != null) { Text("Send") }
+                    TextButton(onClick = { nav?.navigate("receive") }, enabled = nav != null) { Text("Receive") }
+                    TextButton(onClick = { selectedMediaKeys.clear() }) { Text("Cancel") }
+                }
+                TextButton(onClick = {
+                    if (selectedMediaKeys.size == visibleMedia.size) selectedMediaKeys.clear()
+                    else { selectedMediaKeys.clear(); selectedMediaKeys.addAll(visibleMedia.map { it.key }) }
+                }) { Text(if (selectedMediaKeys.size == visibleMedia.size) "Clear all" else "Select all") }
+            }
             if (kind == "photos") {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(visibleMedia.chunked(3), key = { _, row -> row.first().key }) { _, row ->
