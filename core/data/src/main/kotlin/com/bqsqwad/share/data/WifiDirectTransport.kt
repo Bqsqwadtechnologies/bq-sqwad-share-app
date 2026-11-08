@@ -341,7 +341,11 @@ class WifiDirectTransport @Inject constructor(
         repeat(30) {
             if (group == null) {
                 group = awaitGroupInfo()
-                if (group?.isGroupOwner != true || group?.networkName.isNullOrBlank() || group?.passphrase.isNullOrBlank()) {
+                val detailsReady = group != null && (
+                    Build.VERSION.SDK_INT < 29 ||
+                        (group?.isGroupOwner == true && !group?.networkName.isNullOrBlank() && !group?.passphrase.isNullOrBlank())
+                    )
+                if (!detailsReady) {
                     group = null
                     delay(150L)
                 }
