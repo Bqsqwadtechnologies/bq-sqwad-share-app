@@ -288,7 +288,7 @@ class ShareViewModel @Inject constructor(
                 val incomingCount = maxOf(activeIncomingPayloadIds.size, incomingTransferMimes.size)
                 val activeTransfer = outgoingCount > 0 || incomingCount > 0 ||
                     activeNearbyPayloadIds.isNotEmpty() ||
-                    pendingOutgoingQueue.any { it.peerName in nearby.connected.value }
+                    pendingOutgoingQueue.any { it.peerName in connectedPeerIds.value }
                 val complete = !activeTransfer && receiveExpiresAt.value == 0L
                 val directions = buildList {
                     if (outgoingCount > 0) add("Sending $outgoingCount")
@@ -451,8 +451,7 @@ class ShareViewModel @Inject constructor(
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to receive nearby files", 0L, 0L, complete = false)
         }
-        nearby.connected.value.forEach(::sendChatHello)
-    }
+            }
 
     fun startSendSession() {
         incomingTransferMessage.value = ""
@@ -475,8 +474,7 @@ class ShareViewModel @Inject constructor(
             lastTransferNotificationAt.set(SystemClock.elapsedRealtime())
             TransferService.update(context, "Ready to send to a nearby receiver", 0L, 0L, complete = false)
         }
-        nearby.connected.value.forEach(::sendChatHello)
-    }
+            }
 
     fun expireReceiveSessionIfNeeded(now: Long = System.currentTimeMillis()) {
         if (receiveExpiresAt.value > 0L && now >= receiveExpiresAt.value) {
@@ -818,7 +816,7 @@ class ShareViewModel @Inject constructor(
     }
 
     fun sendQueuedFilesToAll() = viewModelScope.launch {
-        val endpoints = nearby.connected.value.toList()
+        val endpoints = connectedPeerIds.value.toList()
         if (endpoints.isEmpty()) return@launch
         val uris = pendingUris.value
         val files = pendingLocalFiles.value
@@ -836,7 +834,7 @@ class ShareViewModel @Inject constructor(
 
     /** Sends the same selected files only to the explicitly chosen live recipients. */
     fun sendQueuedFilesToRecipients(endpointIds: List<String>) = viewModelScope.launch {
-        val endpoints = endpointIds.distinct().filter { it in nearby.connected.value }
+        val endpoints = endpointIds.distinct().filter { it in connectedPeerIds.value }
         if (endpoints.isEmpty()) return@launch
         val uris = pendingUris.value
         val files = pendingLocalFiles.value
@@ -862,7 +860,7 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 while (activeResumableTransfers.size < maxConcurrentPayloads) {
-                    val connectedNow = nearby.connected.value
+                    val connectedNow = connectedPeerIds.value
                     val next = pendingOutgoingQueue.firstOrNull { it.peerName in connectedNow } ?: break
                     if (!pendingOutgoingQueue.remove(next)) continue
                     val source = next.localPath?.let(::File)
@@ -882,7 +880,7 @@ class ShareViewModel @Inject constructor(
             } finally {
                 pumpingQueue.set(false)
                 if (activeResumableTransfers.size < maxConcurrentPayloads &&
-                    pendingOutgoingQueue.any { it.peerName in nearby.connected.value }
+                    pendingOutgoingQueue.any { it.peerName in connectedPeerIds.value }
                 ) pumpOutgoingQueue()
             }
         }
@@ -891,7 +889,7 @@ class ShareViewModel @Inject constructor(
     private fun updateTransferServiceIfIdle() {
         val idle = activeNearbyPayloadIds.isEmpty() &&
             activeResumableTransfers.isEmpty() &&
-            pendingOutgoingQueue.none { it.peerName in nearby.connected.value } &&
+            pendingOutgoingQueue.none { it.peerName in connectedPeerIds.value } &&
             incomingTransferMimes.isEmpty() &&
             receiveExpiresAt.value == 0L
         if (idle && transferServiceActive.compareAndSet(true, false)) {
@@ -924,7 +922,7 @@ class ShareViewModel @Inject constructor(
             var lastPersistedOffset = offset
             RandomAccessFile(source, "r").use { input ->
                 while (offset < source.length()) {
-                    if (endpointId !in nearby.connected.value) throw IllegalStateException("Device disconnected.")
+                    if (endpointId !in connectedPeerIds.value) throw IllegalStateException("Device disconnected.")
                     val count = minOf(NEARBY_BYTES_CHUNK_SIZE.toLong(), source.length() - offset).toInt()
                     val bytes = ByteArray(count)
                     input.seek(offset)
@@ -1133,7 +1131,7 @@ class ShareViewModel @Inject constructor(
         val active = activeResumableTransfers.remove(item.id)
         if (active != null) {
             active.cancel()
-            if (item.peerName in nearby.connected.value) {
+            if (item.peerName in connectedPeerIds.value) {
                 val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
                 sendWifiDirectBytesAsync(TransferProtocol.frame(
@@ -1143,7 +1141,7 @@ class ShareViewModel @Inject constructor(
             }
             dao.update(item.copy(status = "CANCELLED"))
         } else if (pendingOutgoingQueue.removeIf { it.id == item.id }) {
-            if (item.peerName in nearby.connected.value) {
+            if (item.peerName in connectedPeerIds.value) {
                 val senderId = nearby.localDeviceIdentity().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
                 sendWifiDirectBytesAsync(TransferProtocol.frame(
@@ -1165,7 +1163,7 @@ class ShareViewModel @Inject constructor(
 
     fun retryTransfer(item: TransferEntity, endpointId: String) = viewModelScope.launch {
         if (!item.direction.equals("SEND", ignoreCase = true)) return@launch
-        if (endpointId !in nearby.connected.value) {
+        if (endpointId !in connectedPeerIds.value) {
             dao.update(item.copy(status = "WAITING_FOR_DEVICE"))
             return@launch
         }
