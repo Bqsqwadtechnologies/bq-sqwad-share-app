@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bqsqwad.share.common.SessionCrypto
+import com.bqsqwad.share.common.PairingPayload
 import com.bqsqwad.share.common.SecureSessionCipher
 import com.bqsqwad.share.common.TransferProtocol
 import com.bqsqwad.share.common.ResumableFileReceiver
@@ -79,14 +80,8 @@ class ShareViewModel @Inject constructor(
         }
     }
 
-    fun discoverForScannedSession() {
-        viewModelScope.launch {
-            if (sessionWasAuthenticated.get()) return@launch
-            if (wifiDirect.connected.value) wifiDirect.removeGroup()
-            delay(500L)
-            discoverWifiDirect()
-        }
-    }
+    /** QR v2 carries the complete connection target; peer discovery is no longer needed. */
+    fun discoverForScannedSession() = Unit
 
     fun connectWifiDirect(deviceAddress: String) {
         wifiDirectActionError.value = null
@@ -150,6 +145,12 @@ class ShareViewModel @Inject constructor(
     private val sessionWasAuthenticated = java.util.concurrent.atomic.AtomicBoolean(false)
     val chatReadyEndpoints = MutableStateFlow<Set<String>>(emptySet())
     val chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val pairingQr = MutableStateFlow("")
+    val hostBusy = MutableStateFlow(false)
+    val joinBusy = MutableStateFlow(false)
+    val joinStatus = wifiDirect.joinStatus
+    private var hostJob: Job? = null
+    private var joinJob: Job? = null
     private val chatMagic = "BQCH".toByteArray(Charsets.US_ASCII)
     private val wifiPeerId = "wifi-direct-peer"
     private val secureWifiCipher = java.util.concurrent.atomic.AtomicReference<SecureSessionCipher?>(null)
@@ -246,68 +247,104 @@ class ShareViewModel @Inject constructor(
         incomingTransferMessage.value = ""
     }
 
-    private fun startWifiDirectGroupForQr() {
-        viewModelScope.launch {
+    private fun resetPairingState(expiresAt: Long) {
+        pairingTimeoutJob?.cancel()
+        pairingTimeoutJob = null
+        incomingTransferMessage.value = ""
+        secureWifiCipher.set(null)
+        chatSessionReady.value = false
+        sessionWasAuthenticated.set(false)
+        chatReadyEndpoints.value = emptySet()
+        connectedPeerIds.value = emptySet()
+        chatMessages.value = emptyList()
+        receiveExpiresAt.value = expiresAt
+    }
+
+    /** HOST: either phone can display a QR and become the Wi-Fi Direct group owner. */
+    fun startHostSession() {
+        hostJob?.cancel()
+        joinJob?.cancel()
+        joinBusy.value = false
+        var next = SessionCrypto.sixDigitCode()
+        while (next == sessionCode) next = SessionCrypto.sixDigitCode()
+        sessionCode = next
+        sessionKey = SessionCrypto.newKey()
+        scannedReceiveCode.value = ""
+        scanCodeCheck.value = ""
+        pairingQr.value = ""
+        resetPairingState(System.currentTimeMillis() + 10 * 60 * 1000L)
+        hostJob = viewModelScope.launch(vmHandler) {
+            hostBusy.value = true
             try {
-                if (wifiDirect.connected.value) {
-                    wifiDirect.removeGroup()
-                    delay(750L)
+                val credentials = wifiDirect.startHost()
+                pairingQr.value = PairingPayload(
+                    code = sessionCode,
+                    expiresAt = receiveExpiresAt.value,
+                    key = keyText,
+                    fingerprint = verification,
+                    ssid = credentials.ssid,
+                    passphrase = credentials.passphrase,
+                    hostMac = credentials.deviceAddress,
+                    hostIps = wifiDirect.localIpv4Candidates(),
+                    port = WifiDirectTransport.PORT,
+                ).encode()
+                if (transferServiceActive.compareAndSet(false, true)) {
+                    TransferService.update(context, "Ready to connect", 0L, 0L, complete = false)
                 }
-                wifiDirect.createGroup()
-            } catch (failure: Exception) {
-                val message = failure.message ?: "Could not create the Wi-Fi Direct group."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                pairingQr.value = ""
+                val message = failure.message ?: "Could not start the connection. Turn Wi-Fi on and try again."
                 wifiDirectActionError.value = message
                 incomingTransferMessage.value = message
+            } finally {
+                hostBusy.value = false
             }
         }
     }
 
-    fun startReceiveSession() {
-        pairingTimeoutJob?.cancel()
-        pairingTimeoutJob = null
-        incomingTransferMessage.value = ""
-        val previous = sessionCode
-        var next = SessionCrypto.sixDigitCode()
-        while (next == previous) next = SessionCrypto.sixDigitCode()
-        sessionCode = next
-        scannedReceiveCode.value = ""
-        scanCodeCheck.value = ""
-        sessionKey = SessionCrypto.newKey()
-        secureWifiCipher.set(null)
-        chatSessionReady.value = false
-        sessionWasAuthenticated.set(false)
-        chatReadyEndpoints.value = emptySet()
-        connectedPeerIds.value = emptySet()
-        chatMessages.value = emptyList()
-        receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        startWifiDirectGroupForQr()
-        if (transferServiceActive.compareAndSet(false, true)) {
-            TransferService.update(context, "Ready to receive over Wi-Fi Direct", 0L, 0L, complete = false)
-        }
-            }
+    fun startReceiveSession() = startHostSession()
+    fun startSendSession() = startHostSession()
 
-    fun startSendSession() {
-        pairingTimeoutJob?.cancel()
-        pairingTimeoutJob = null
-        incomingTransferMessage.value = ""
-        val previous = sessionCode
-        var next = SessionCrypto.sixDigitCode()
-        while (next == previous) next = SessionCrypto.sixDigitCode()
-        sessionCode = next
-        scannedReceiveCode.value = ""
-        sessionKey = SessionCrypto.newKey()
-        secureWifiCipher.set(null)
-        chatSessionReady.value = false
-        sessionWasAuthenticated.set(false)
-        chatReadyEndpoints.value = emptySet()
-        connectedPeerIds.value = emptySet()
-        chatMessages.value = emptyList()
-        receiveExpiresAt.value = System.currentTimeMillis() + 10 * 60 * 1000L
-        startWifiDirectGroupForQr()
-        if (transferServiceActive.compareAndSet(false, true)) {
-            TransferService.update(context, "Ready to send over Wi-Fi Direct", 0L, 0L, complete = false)
+    /** JOINER: validate and start connecting from the complete QR payload. */
+    fun joinFromQr(raw: String): String? {
+        val payload = when (val parsed = PairingPayload.parse(raw)) {
+            is PairingPayload.ParseResult.Ok -> parsed.payload
+            PairingPayload.ParseResult.Expired -> return "This QR code has expired. Refresh it on the other phone."
+            is PairingPayload.ParseResult.Invalid -> return parsed.reason
         }
+        hostJob?.cancel()
+        joinJob?.cancel()
+        hostBusy.value = false
+        pairingQr.value = ""
+        sessionCode = ""
+        sessionKey = SessionCrypto.keyFromString(payload.key)
+        scannedReceiveCode.value = payload.code
+        resetPairingState(payload.expiresAt)
+        joinJob = viewModelScope.launch(vmHandler) {
+            joinBusy.value = true
+            try {
+                val connected = wifiDirect.join(
+                    WifiDirectTransport.JoinTarget(
+                        payload.ssid, payload.passphrase, payload.hostMac, payload.hostIps, payload.port,
+                    ),
+                )
+                if (!connected) {
+                    incomingTransferMessage.value = wifiDirect.error.value ?: "Could not connect. Scan the current QR again."
+                } else if (transferServiceActive.compareAndSet(false, true)) {
+                    TransferService.update(context, "Connected", 0L, 0L, complete = false)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                incomingTransferMessage.value = failure.message ?: "Could not connect. Scan again."
+            } finally {
+                joinBusy.value = false
             }
+        }
+        return null
+    }
 
     fun expireReceiveSessionIfNeeded(now: Long = System.currentTimeMillis()) {
         pairingTimeoutJob?.cancel()
@@ -316,6 +353,8 @@ class ShareViewModel @Inject constructor(
             sessionCode = ""
             scannedReceiveCode.value = ""
             receiveExpiresAt.value = 0L
+            pairingQr.value = ""
+            hostJob?.cancel()
             chatSessionReady.value = false
         sessionWasAuthenticated.set(false)
             chatReadyEndpoints.value = emptySet()
@@ -328,12 +367,16 @@ class ShareViewModel @Inject constructor(
     }
 
     fun stopReceiveSession() {
+        hostJob?.cancel()
+        joinJob?.cancel()
+        hostBusy.value = false
+        joinBusy.value = false
+        pairingQr.value = ""
         pairingTimeoutJob?.cancel()
         pairingTimeoutJob = null
         sessionCode = ""
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
-        // Preserve the user's manually entered QR check while the scanner route is open.
         wifiDirect.removeGroup()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
@@ -596,6 +639,7 @@ class ShareViewModel @Inject constructor(
         sessionCode = ""
         scannedReceiveCode.value = ""
         receiveExpiresAt.value = 0L
+        pairingQr.value = ""
         sessionKey = SessionCrypto.newKey()
         secureWifiCipher.set(null)
         chatSessionReady.value = false
@@ -659,31 +703,6 @@ class ShareViewModel @Inject constructor(
         pairingTimeoutJob = null
         chatReadyEndpoints.value = setOf(wifiPeerId)
         connectedPeerIds.value = setOf(wifiPeerId)
-        return true
-    }
-
-    fun setScannedReceiveCode(payload: String): Boolean {
-        pairingTimeoutJob?.cancel()
-        pairingTimeoutJob = null
-        val uri = runCatching { Uri.parse(payload) }.getOrNull() ?: return false
-        if (uri.scheme != "bqsqwad") return false
-        val code = uri.getQueryParameter("code") ?: return false
-        val expires = uri.getQueryParameter("expires")?.toLongOrNull() ?: return false
-        val encodedKey = uri.getQueryParameter("key") ?: return false
-        val fingerprint = uri.getQueryParameter("v") ?: return false
-        if (code.length != 6 || !code.all(Char::isDigit) || expires <= System.currentTimeMillis()) return false
-        val decodedKey = runCatching { SessionCrypto.keyFromString(encodedKey) }.getOrNull() ?: return false
-        if (decodedKey.encoded.size != 32 || SessionCrypto.fingerprint(decodedKey) != fingerprint) return false
-        sessionKey = decodedKey
-        scannedReceiveCode.value = code
-        secureWifiCipher.set(null)
-        chatSessionReady.value = false
-        sessionWasAuthenticated.set(false)
-        chatReadyEndpoints.value = emptySet()
-        connectedPeerIds.value = emptySet()
-        chatMessages.value = emptyList()
-        receiveExpiresAt.value = expires
-        if (wifiDirect.linkReady.value) sendChatHello(wifiPeerId)
         return true
     }
 
