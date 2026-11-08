@@ -174,9 +174,12 @@ class WifiDirectTransport @Inject constructor(
             "The selected device address is invalid."
         }
         register()
+        stopDiscovery()
         _connectionStage.value = ConnectionStage.CONNECTING
-        manager.connect(channel, WifiP2pConfig().apply { this.deviceAddress = deviceAddress },
-            listener("Could not request the Wi-Fi Direct connection."))
+        manager.connect(channel, WifiP2pConfig().apply {
+            this.deviceAddress = deviceAddress
+            groupOwnerIntent = 0
+        }, listener("Could not request the Wi-Fi Direct connection."))
     }
 
     fun createGroup() {
