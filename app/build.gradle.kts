@@ -125,7 +125,6 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.mlkit.barcode)
     implementation(libs.guava)
-    implementation(libs.nearby)
     implementation(libs.splash)
     implementation(libs.coil)
     implementation(libs.coil.video)
