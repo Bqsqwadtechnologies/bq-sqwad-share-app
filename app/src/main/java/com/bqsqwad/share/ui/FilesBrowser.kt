@@ -91,7 +91,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String = "apps", showCategoryTabs: Boolean = true, showSearch: Boolean = true, externalSearchQuery: String? = null) {
     val context = LocalContext.current
-    val videoImageLoader = remember(context) { ImageLoader.Builder(context).components { add(VideoFrameDecoder.Factory()) }.build() }
     val haptic = LocalHapticFeedback.current
     val history by vm.history.collectAsState()
     val tabs = listOf("Apps", "Photos", "Videos", "Music", "Documents", "Files", "Received", "Sent")
@@ -435,19 +434,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                             contentScale = ContentScale.Crop,
                                         )
                                     } else if (tab == "Videos") {
-                                        AsyncImage(
-                                            model = item.uri,
-                                            imageLoader = videoImageLoader,
-                                            contentDescription = item.name,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                        Icon(
-                                            Icons.Filled.PlayCircle,
-                                            contentDescription = "Video",
-                                            modifier = Modifier.size(34.dp),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        VideoThumbnail(item.uri, item.name, Modifier.fillMaxSize())
                                     } else {
                                         Icon(
                                             imageVector = if (tab == "Music") Icons.Filled.MusicNote else Icons.Filled.FolderOpen,
