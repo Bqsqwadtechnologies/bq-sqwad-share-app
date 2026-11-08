@@ -219,9 +219,11 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             val scope = rememberCoroutineScope()
             var bannerDismissed by remember(currentRoute) { mutableStateOf(false) }
             // Ads are limited to browsing/information pages; connection and transfer flows stay clear.
+            // Only place ads on browsing and informational pages with a suitable format.
+            // Pairing, transfers, chat, settings, and the private vault remain ad-free.
             val adVisibleRoutes = setOf(
-                "home", "search", "files", "history", "settings", "favorites", "storage-intelligence", "more",
-                "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
+                "home", "search", "files", "history", "favorites", "storage-intelligence", "more",
+                "device-hub", "cleaner", "folder-transfer", "team-sharing",
                 "library/{section}", "media/{kind}",
             )
             ModalNavigationDrawer(
@@ -322,13 +324,10 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 ) { adPadding ->
                     val wideLayout = LocalConfiguration.current.screenWidthDp >= 720
                     val sideNativeUnit = when (currentRoute) {
-                        "search", "files" -> AdUnits.FILES_NATIVE
-                        "chat" -> AdUnits.MUSIC_NATIVE
-                        "history" -> AdUnits.HISTORY_NATIVE
+                        "search", "files", "folder-transfer" -> AdUnits.FILES_NATIVE
                         "favorites" -> AdUnits.FAVORITES_NATIVE
                         "device-hub" -> AdUnits.APPS_NATIVE
                         "cleaner" -> AdUnits.PHOTOS_NATIVE
-                        "folder-transfer" -> AdUnits.VIDEOS_NATIVE
                         "team-sharing" -> AdUnits.TEAM_NATIVE
                         "library/{section}" -> if (backStackEntry?.arguments?.getString("section") == "apps") AdUnits.APPS_NATIVE else AdUnits.FILES_NATIVE
                         "media/{kind}" -> when (backStackEntry?.arguments?.getString("kind")) {
@@ -340,7 +339,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                     }
                     val sideBannerUnit = when (currentRoute) {
                         "home" -> AdUnits.HOME_BANNER
-                        "settings" -> AdUnits.HISTORY_BANNER
+                        "history" -> AdUnits.HISTORY_BANNER
                         "more" -> AdUnits.MORE_BANNER
                         "storage-intelligence" -> AdUnits.STORAGE_BANNER
                         else -> null
