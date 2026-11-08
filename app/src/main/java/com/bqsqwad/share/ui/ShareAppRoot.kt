@@ -1324,7 +1324,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                BrandLogo(Modifier.size(48.dp), stringResource(R.string.app_name))
+                CompanyIdentityLogo(Modifier.size(48.dp), stringResource(R.string.company))
             }
         }
         item {
@@ -1814,7 +1814,7 @@ private fun More() {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            BrandLogo(Modifier.size(64.dp), stringResource(R.string.app_name))
+            CompanyIdentityLogo(Modifier.size(64.dp), stringResource(R.string.company))
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
