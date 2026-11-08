@@ -538,6 +538,7 @@ class WifiDirectTransport @Inject constructor(
                                     activeLink?.close()
                                     activeLink = dataLink
                                 }
+                                acquireWifiLock()
                                 _linkReady.value = true
                                 _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
                                 _error.value = null
@@ -617,6 +618,7 @@ class WifiDirectTransport @Inject constructor(
                 }
                 activeLink = link
             }
+            acquireWifiLock()
             _linkReady.value = true
             _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
             _error.value = null
@@ -650,6 +652,7 @@ class WifiDirectTransport @Inject constructor(
                     activeLink?.close()
                     activeLink = it
                 }
+                acquireWifiLock()
                 _linkReady.value = true
                 _connectionStage.value = ConnectionStage.DATA_CHANNEL_READY
                 startMessageReader()
