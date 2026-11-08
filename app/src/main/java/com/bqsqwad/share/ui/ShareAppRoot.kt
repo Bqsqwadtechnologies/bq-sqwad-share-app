@@ -402,6 +402,24 @@ private fun AdSupportedBrowsePage(
 }
 
 @Composable
+private fun DismissibleNativeSlot(showAd: Boolean, adUnitId: String) {
+    var dismissed by remember(adUnitId) { mutableStateOf(false) }
+    if (showAd && !dismissed) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Advertisement", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { dismissed = true }) { Text("Dismiss") }
+            }
+            NativeSlot(true, adUnitId)
+        }
+    }
+}
+
+@Composable
 private fun GlobalMusicBar() {
     val context = LocalContext.current
     var player by remember { mutableStateOf<MediaController?>(null) }
@@ -686,7 +704,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
         }
         if (!adFree && adsAllowed) {
-            NativeSlot(true, AdUnits.HOME_NATIVE)
+            DismissibleNativeSlot(true, AdUnits.HOME_NATIVE)
         }
     }
 
@@ -1138,7 +1156,7 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                 }
             }
             itemsIndexed(history, key = { _, it -> it.id }) { index, item ->
-                if (index == 6 && !adFree && adsAllowed) NativeSlot(true, AdUnits.HISTORY_NATIVE)
+                if (index == 6) DismissibleNativeSlot(!adFree && adsAllowed, AdUnits.HISTORY_NATIVE)
                 Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(item.displayName, style = MaterialTheme.typography.titleSmall)
