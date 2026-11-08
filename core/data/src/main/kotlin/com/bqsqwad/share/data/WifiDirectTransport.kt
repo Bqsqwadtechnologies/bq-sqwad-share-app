@@ -386,7 +386,7 @@ class WifiDirectTransport @Inject constructor(
                 while (!closed.get() && _linkReady.value) {
                     val (type, payload) = readFrame()
                     if (type != MESSAGE_FRAME_TYPE) throw IOException("Unexpected Wi-Fi Direct application frame type.")
-                    check(_incomingMessages.tryEmit(payload)) { "Wi-Fi Direct receive queue is full." }
+                    _incomingMessages.emit(payload)
                 }
             } catch (_: IOException) {
                 // A disconnect closes the active socket; the connection state is updated by readFrame.
