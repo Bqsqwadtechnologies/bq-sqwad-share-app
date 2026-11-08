@@ -311,7 +311,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 else -> AdUnits.MUSIC_NATIVE
                             }
                             AdSupportedBrowsePage(!adFree && adsAllowed, unit) {
-                                MediaLibraryScreen(initialKind = kind)
+                                MediaLibraryScreen(initialKind = kind, nav = nav, vm = vm)
                             }
                         }
                         composable("settings") { Settings(nav, vm, ads, activity) }
@@ -617,10 +617,10 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                         }
                     }
                 }
-                1 -> MediaLibraryScreen(initialKind = "music", compact = true, activePage = pagerState.currentPage == page)
-                2 -> MediaLibraryScreen(initialKind = "photos", compact = true, activePage = pagerState.currentPage == page)
+                1 -> MediaLibraryScreen(initialKind = "music", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
+                2 -> MediaLibraryScreen(initialKind = "photos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
                 3 -> FilesBrowser(nav, vm, initialTab = "files", showCategoryTabs = false, showSearch = false)
-                4 -> MediaLibraryScreen(initialKind = "videos", compact = true, activePage = pagerState.currentPage == page)
+                4 -> MediaLibraryScreen(initialKind = "videos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
                 5 -> FilesBrowser(nav, vm, initialTab = "sent", showCategoryTabs = false, showSearch = false)
                 6 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false)
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
