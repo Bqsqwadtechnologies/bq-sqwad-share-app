@@ -1098,7 +1098,7 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
         WifiConnectionControls()
         Text(stringResource(R.string.show_qr), style = MaterialTheme.typography.titleLarge)
         OutlinedButton(
-            onClick = { nav.navigate("scan") },
+            onClick = { vm.stopReceiveSession(); nav.navigate("scan") },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Scan a sender QR code instead") }
         if (!nearbyPermissionsGranted) {
@@ -1251,7 +1251,7 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
                 var text by remember { mutableStateOf("") }
                 androidx.compose.material3.OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.clipboard)) })
                 Button(onClick = {
-                    val id = vm.nearby.connected.value.firstOrNull()
+                    val id = vm.connectedPeerIds.value.firstOrNull()
                     if (id == null) Toast.makeText(ctx, ctx.getString(R.string.not_found), Toast.LENGTH_SHORT).show()
                     else if (vm.sendTextToConnected(text)) text = "" else Toast.makeText(ctx, "Could not send clipboard text.", Toast.LENGTH_SHORT).show()
                 }, modifier = Modifier.height(48.dp)) { Text(stringResource(R.string.send)) }
@@ -1545,7 +1545,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
                                     Text(deviceName, style = MaterialTheme.typography.titleSmall)
                                     Text("Connected securely for this session", style = MaterialTheme.typography.bodySmall)
                                 }
-                                TextButton(onClick = { vm.nearby.disconnect(endpointId) }) { Text("Disconnect") }
+                                TextButton(onClick = { vm.disconnectWifiDirect() }) { Text("Disconnect") }
                             }
                         }
                     }
