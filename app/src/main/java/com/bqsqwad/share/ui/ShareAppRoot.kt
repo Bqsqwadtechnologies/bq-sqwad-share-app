@@ -795,7 +795,11 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val connecting by vm.nearby.connecting.collectAsState()
     val incoming by vm.nearby.incoming.collectAsState()
     val scannedCode by vm.scannedReceiveCode.collectAsState()
+    val expiresAt by vm.receiveExpiresAt.collectAsState()
+    val advertising by vm.nearby.advertising.collectAsState()
     var receiveCode by remember { mutableStateOf(scannedCode) }
+    var showOwnQr by remember { mutableStateOf(false) }
+    var qrRemainingSeconds by remember { mutableStateOf(0L) }
     LaunchedEffect(scannedCode) { if (scannedCode.isNotBlank()) receiveCode = scannedCode }
     val matchingPeers = peers
     val discoveryError by vm.nearby.discoveryError.collectAsState()
@@ -813,13 +817,43 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val missing = MediaPermissions.missing(context, requiredPermissions)
         permissionDenied = missing.isNotEmpty()
-        if (missing.isEmpty()) vm.nearby.startDiscovery()
+        if (missing.isEmpty()) {
+            if (showOwnQr && scannedCode.isBlank()) {
+                vm.nearby.stopDiscovery()
+                vm.startSendSession()
+            } else vm.nearby.startDiscovery()
+        }
     }
-    LaunchedEffect(requiredPermissions) {
+    LaunchedEffect(requiredPermissions, showOwnQr, scannedCode) {
         val missing = MediaPermissions.missing(context, requiredPermissions)
         permissionDenied = missing.isNotEmpty()
-        if (missing.isEmpty()) vm.nearby.startDiscovery() else perms.launch(missing)
+        if (missing.isEmpty()) {
+            if (showOwnQr && scannedCode.isBlank()) {
+                vm.nearby.stopDiscovery()
+                vm.startSendSession()
+            } else vm.nearby.startDiscovery()
+        } else perms.launch(missing)
     }
+    LaunchedEffect(scannedCode, matchingPeers, connected, connecting) {
+        if (scannedCode.length == 6 && connected.isEmpty() && connecting.isEmpty()) {
+            matchingPeers.firstOrNull { it.name == "BQ Sqwad Share code $scannedCode" }?.let { peer ->
+                vm.nearby.requestConnection(peer.endpointId, peer.name)
+            }
+        }
+    }
+    LaunchedEffect(expiresAt, showOwnQr) {
+        while (showOwnQr && expiresAt > 0L) {
+            val remaining = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+            qrRemainingSeconds = remaining
+            if (remaining <= 0L) {
+                vm.expireReceiveSessionIfNeeded()
+                break
+            }
+            delay(1000L)
+        }
+    }
+    val senderQrCode = if (showOwnQr && advertising && expiresAt > System.currentTimeMillis() && qrRemainingSeconds > 0L) vm.sessionCode else ""
+    val senderQrPayload = if (senderQrCode.isNotBlank()) "bqsqwad://share?code=$senderQrCode&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         WifiConnectionControls()
         Text(stringResource(R.string.looking), style = MaterialTheme.typography.titleLarge)
@@ -854,17 +888,47 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                 }
             }
         }
-        androidx.compose.material3.OutlinedTextField(
-            value = receiveCode,
-            onValueChange = {
-                val cleaned = it.filter(Char::isDigit).take(6)
-                receiveCode = cleaned
-                if (cleaned != scannedCode) vm.clearScannedChatSession()
-            },
-            label = { Text("Enter 6-digit receive code") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (showOwnQr && scannedCode.isBlank()) {
+            if (senderQrCode.isNotBlank()) {
+                Image(
+                    bitmap = qrBitmap(senderQrPayload).asImageBitmap(),
+                    contentDescription = "QR code for the receiver to scan",
+                    modifier = Modifier.size(QR_SIZE),
+                )
+                Text("Let the receiving phone scan this code to connect to you.")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Code: $senderQrCode", style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share sender code", senderQrCode))
+                        Toast.makeText(context, "Sender code copied.", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy") }
+                }
+                Text("Expires in %02d:%02d".format(qrRemainingSeconds / 60, qrRemainingSeconds % 60), style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(if (advertisingErrorOrNull(advertising, expiresAt)) "Preparing your QR code…" else "Preparing your QR code…")
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            }
+            OutlinedButton(onClick = {
+                vm.stopReceiveSession()
+                showOwnQr = false
+            }) { Text("Use nearby device list instead") }
+        } else if (scannedCode.isNotBlank()) {
+            Text("Connecting to the phone that displayed your scanned QR code.")
+            Text("The sender will choose the files. This phone will receive them after the sender starts the transfer.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            androidx.compose.material3.OutlinedTextField(
+                value = receiveCode,
+                onValueChange = {
+                    val cleaned = it.filter(Char::isDigit).take(6)
+                    receiveCode = cleaned
+                    if (cleaned != scannedCode) vm.clearScannedChatSession()
+                },
+                label = { Text("Enter 6-digit receive code") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (connecting.isNotEmpty()) {
             Card(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Row(
@@ -908,7 +972,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         if (connected.isNotEmpty()) {
             Text("${connected.size} device(s) connected", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
-        if (matchingPeers.isEmpty()) Text("Searching for nearby devices… Keep both devices close and Bluetooth/Wi-Fi enabled.", modifier = Modifier.padding(vertical = 12.dp))
+        if (!showOwnQr && matchingPeers.isEmpty()) Text("Searching for nearby devices… Keep both devices close and Wi-Fi enabled.", modifier = Modifier.padding(vertical = 12.dp))
         Text(
             "The session code selects a nearby receiver; nearby devices may see it, so it is not proof of identity. Compare the Nearby verification digits on both phones before accepting.",
             style = MaterialTheme.typography.bodySmall,
@@ -943,14 +1007,23 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                         )
                     }
                     when {
-                        isConnected -> TextButton(onClick = { nav.navigate("picker") }) { Text("Continue") }
+                        isConnected && scannedCode.isNotBlank() -> Text("Connected · waiting for sender", color = MaterialTheme.colorScheme.primary)
+                        isConnected -> TextButton(onClick = { nav.navigate("picker") }) { Text("Choose files") }
                         isConnecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         else -> Text("Connect", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
         }
-        Button(onClick = { nav.navigate("scan") }, modifier = Modifier.height(48.dp)) { Text(stringResource(R.string.scan_qr)) }
+        if (scannedCode.isBlank()) {
+            Button(onClick = { nav.navigate("scan") }, modifier = Modifier.height(48.dp)) { Text("Scan a receiver QR code") }
+            OutlinedButton(
+                onClick = {
+                    showOwnQr = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (showOwnQr) "Refresh sender QR code" else "Show my QR code for the receiver") }
+        }
     }
 }
 
