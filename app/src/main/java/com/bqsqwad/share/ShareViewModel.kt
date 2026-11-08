@@ -157,6 +157,7 @@ class ShareViewModel @Inject constructor(
                 wifiIncomingFrames.emit(plain)
                 if (handleWifiDirectControl(plain)) return@collect
                 if (handleChatPayload(wifiPeerId, plain)) return@collect
+                if (!chatSessionReady.value) return@collect
                 handleResumableFrame(wifiPeerId, plain)
             }
         }
@@ -264,6 +265,7 @@ class ShareViewModel @Inject constructor(
 
     fun stopReceiveSession() {
         secureWifiCipher.set(null)
+        scannedReceiveCode.value = ""
         wifiDirect.removeGroup()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
@@ -498,7 +500,6 @@ class ShareViewModel @Inject constructor(
         chatReadyEndpoints.value = emptySet()
         chatMessages.value = emptyList()
         receiveExpiresAt.value = expires
-        wifiDirect.discover()
         if (wifiDirect.linkReady.value) sendChatHello(wifiPeerId)
         return true
     }
@@ -525,7 +526,7 @@ class ShareViewModel @Inject constructor(
 
     fun clearQueuedFiles() { pendingUris.value = emptyList(); pendingLocalFiles.value = emptyList(); autoSendPending.value = false }
 
-    /** Copies picked content URIs into app-private cache, then sends real Nearby file payloads. */
+    /** Copies picked content URIs into app-private cache before streaming them over Wi-Fi Direct. */
     fun sendQueuedFiles(endpointId: String) = viewModelScope.launch {
         autoSendPending.value = false
         val queued = pendingUris.value
@@ -655,7 +656,7 @@ class ShareViewModel @Inject constructor(
 
     private fun updateTransferServiceIfIdle() {
         val idle = activeResumableTransfers.isEmpty() &&
-            pendingOutgoingQueue.none { it.peerName in connectedPeerIds.value } &&
+            pendingOutgoingQueue.isEmpty() &&
             incomingTransferMimes.isEmpty() &&
             receiveExpiresAt.value == 0L
         if (idle && transferServiceActive.compareAndSet(true, false)) {
@@ -958,12 +959,6 @@ class ShareViewModel @Inject constructor(
         val plaintext = bytes.copyOfRange(chatMagic.size, bytes.size)
         val message = plaintext.toString(Charsets.UTF_8)
         when {
-            message == CHAT_HELLO -> {
-                if (endpointId == wifiPeerId && wifiDirect.linkReady.value) {
-                    chatReadyEndpoints.value = chatReadyEndpoints.value + endpointId
-                    chatSessionReady.value = true
-                }
-            }
             message.startsWith(CHAT_MESSAGE_PREFIX) && endpointId in chatReadyEndpoints.value -> {
                 val text = message.removePrefix(CHAT_MESSAGE_PREFIX)
                 if (text.isNotBlank() && text.toByteArray(Charsets.UTF_8).size <= MAX_CHAT_MESSAGE_BYTES) {
