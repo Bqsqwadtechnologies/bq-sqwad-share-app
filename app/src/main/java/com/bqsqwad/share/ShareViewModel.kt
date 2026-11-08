@@ -17,6 +17,7 @@ import com.bqsqwad.share.common.ResumableFileReceiver
 import com.bqsqwad.share.common.folderFor
 import com.bqsqwad.share.common.kindForMime
 import com.bqsqwad.share.data.NearbyTransport
+import com.bqsqwad.share.data.WifiDirectTransport
 import com.bqsqwad.share.data.SettingsStore
 import com.bqsqwad.share.data.UserSettings
 import com.bqsqwad.share.data.TransferDao
@@ -66,7 +67,34 @@ class ShareViewModel @Inject constructor(
     private val dao: TransferDao,
     private val store: SettingsStore,
     val nearby: NearbyTransport,
+    val wifiDirect: WifiDirectTransport,
 ) : ViewModel() {
+    val wifiDirectActionError = MutableStateFlow<String?>(null)
+
+    fun discoverWifiDirect() {
+        wifiDirectActionError.value = null
+        runCatching { wifiDirect.discover() }.onFailure {
+            wifiDirectActionError.value = it.message ?: "Wi-Fi Direct discovery could not start."
+        }
+    }
+
+    fun connectWifiDirect(deviceAddress: String) {
+        wifiDirectActionError.value = null
+        runCatching { wifiDirect.connect(deviceAddress) }.onFailure {
+            wifiDirectActionError.value = it.message ?: "Wi-Fi Direct connection could not start."
+        }
+    }
+
+    fun createWifiDirectGroup() {
+        wifiDirectActionError.value = null
+        runCatching { wifiDirect.createGroup() }.onFailure {
+            wifiDirectActionError.value = it.message ?: "Could not create a Wi-Fi Direct group."
+        }
+    }
+
+    fun stopWifiDirectDiscovery() { wifiDirect.stopDiscovery() }
+    fun disconnectWifiDirect() { wifiDirect.removeGroup() }
+
     val settings = store.settings
     private val settingsState = store.settings.stateIn(
         viewModelScope,
