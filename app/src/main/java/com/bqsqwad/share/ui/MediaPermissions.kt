@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -14,6 +17,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
 object MediaPermissions {
+    fun openAppSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun missing(context: Context, permissions: Array<String>): Array<String> =
+        permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }.toTypedArray()
+
     fun list(category: String = "all"): Array<String> =
         if (Build.VERSION.SDK_INT >= 33) {
             when (category.lowercase()) {
@@ -59,7 +75,7 @@ fun rememberMediaPermissionRequest(category: String = "all", onGranted: () -> Un
     return remember(category) {
         {
             if (MediaPermissions.hasMedia(context, category)) latestOnGranted()
-            else launcher.launch(MediaPermissions.list(category))
+            else launcher.launch(MediaPermissions.missing(context, MediaPermissions.list(category)))
         }
     }
 }
