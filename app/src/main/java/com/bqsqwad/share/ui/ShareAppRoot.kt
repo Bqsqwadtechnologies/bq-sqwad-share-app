@@ -2,6 +2,9 @@
 package com.bqsqwad.share.ui
 
 import android.app.Activity
+import android.content.Context
+import android.location.LocationManager
+import android.net.wifi.WifiManager
 import android.content.Intent
 import android.content.ComponentName
 import android.net.Uri
@@ -420,6 +423,82 @@ private fun DismissibleNativeSlot(showAd: Boolean, adUnitId: String) {
 }
 
 @Composable
+private fun WifiConnectionControls() {
+    val context = LocalContext.current
+    val wifiManager = remember(context) {
+        context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    }
+    var wifiEnabled by remember { mutableStateOf(wifiManager.isWifiEnabled) }
+    val wifiSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        wifiEnabled = wifiManager.isWifiEnabled
+    }
+    val locationManager = remember(context) {
+        context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    }
+    var locationEnabled by remember {
+        mutableStateOf(
+            android.os.Build.VERSION.SDK_INT > 32 ||
+                runCatching { locationManager.isLocationEnabled }.getOrDefault(false),
+        )
+    }
+    val locationSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        locationEnabled = android.os.Build.VERSION.SDK_INT > 32 ||
+            runCatching { locationManager.isLocationEnabled }.getOrDefault(false)
+    }
+    Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Wi-Fi", style = MaterialTheme.typography.titleSmall)
+                    Text(if (wifiEnabled) "On · ready for fast local transfers" else "Off · turn it on for faster transfers", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = wifiEnabled,
+                    onCheckedChange = {
+                        val intent = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                        } else {
+                            Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                        }
+                        runCatching { wifiSettings.launch(intent) }
+                            .onFailure { Toast.makeText(context, "Open Android Wi-Fi settings to change Wi-Fi.", Toast.LENGTH_LONG).show() }
+                    },
+                )
+            }
+            if (android.os.Build.VERSION.SDK_INT <= 32) {
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Location services", style = MaterialTheme.typography.titleSmall)
+                        Text(if (locationEnabled) "On · required by older Android nearby scanning" else "Off · older Android needs this for nearby scanning", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = locationEnabled,
+                        onCheckedChange = {
+                            runCatching { locationSettings.launch(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                                .onFailure { Toast.makeText(context, "Open Android Location settings to change this setting.", Toast.LENGTH_LONG).show() }
+                        },
+                    )
+                }
+            }
+            Text(
+                "Android controls these switches. BQ Sqwad Share uses Nearby Connections for discovery and prefers Wi-Fi for larger transfers; Bluetooth may still be used by Android for nearby discovery.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun GlobalMusicBar() {
     val context = LocalContext.current
     var player by remember { mutableStateOf<MediaController?>(null) }
@@ -742,6 +821,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         if (missing.isEmpty()) vm.nearby.startDiscovery() else perms.launch(missing)
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
+        WifiConnectionControls()
         Text(stringResource(R.string.looking), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.privacy_note))
         if (permissionDenied) {
@@ -927,6 +1007,7 @@ private fun Receive(vm: ShareViewModel) {
     val code = if (expiresAt > 0L && remainingSeconds > 0L && advertising) vm.sessionCode else ""
     val payload = if (code.isNotBlank()) "bqsqwad://share?code=$code&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        WifiConnectionControls()
         Text(stringResource(R.string.show_qr), style = MaterialTheme.typography.titleLarge)
         if (!nearbyPermissionsGranted) {
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
