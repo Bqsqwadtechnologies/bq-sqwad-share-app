@@ -70,6 +70,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     val context = LocalContext.current
     var kind by remember { mutableStateOf(initialKind.takeIf { it == "photos" || it == "videos" || it == "music" } ?: "music") }
     var selectedPhoto by remember { mutableStateOf<ShareMediaItem?>(null) }
+    var videoFullScreen by remember { mutableStateOf(false) }
     var media by remember { mutableStateOf<List<ShareMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(false) }
@@ -210,6 +211,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
         player.repeatMode = Player.REPEAT_MODE_OFF
         player.prepare()
         player.play()
+        if (kind == "videos") videoFullScreen = true
     }
 
     Column(
@@ -287,7 +289,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
 
         val activePlayer = controller
         val activeVideo = activePlayer?.currentMediaItem?.mediaId?.startsWith("videos:") == true
-        if (activePlayer != null && kind == "videos" && activeVideo) {
+        if (activePlayer != null && kind == "videos" && activeVideo && !videoFullScreen) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(220.dp),
                 factory = { viewContext ->
@@ -391,6 +393,34 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                         OutlinedButton(onClick = { shareMedia(photo) }, modifier = Modifier.weight(1f)) { Text("Share") }
                         OutlinedButton(onClick = { selectedPhoto = null }, modifier = Modifier.weight(1f)) { Text("Close") }
                     }
+                }
+            }
+        }
+        if (videoFullScreen && activePlayer != null && kind == "videos" && activeVideo) {
+            Dialog(
+                onDismissRequest = { videoFullScreen = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Box(
+                    Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                player = activePlayer
+                                useController = true
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                        },
+                        update = { it.player = activePlayer },
+                    )
+                    androidx.compose.material3.IconButton(
+                        onClick = { videoFullScreen = false },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                    ) { Text("×", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium) }
                 }
             }
         }
