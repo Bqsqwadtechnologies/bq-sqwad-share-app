@@ -1005,6 +1005,12 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             }
         }
 
+        if (scannedCode.isNotBlank() && connected.isEmpty()) {
+            OutlinedButton(
+                onClick = { vm.clearScannedChatSession(); nav.navigate("scan") },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Scan a different QR code") }
+        }
         if (scannedCode.isBlank() && !showOwnQr) {
             Button(onClick = { nav.navigate("scan") }, modifier = Modifier.height(48.dp)) { Text("Scan a receiver QR code") }
             OutlinedButton(
