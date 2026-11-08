@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -13,11 +14,19 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -50,15 +61,16 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var manualCode by remember { mutableStateOf("") }
+    var torchEnabled by remember { mutableStateOf(false) }
+    var torchAvailable by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (!granted) error = "Camera permission was not granted. Allow it in Android settings to scan QR codes." else error = null
+        error = if (granted) null else "Camera permission was not granted. Allow it in Android settings to scan QR codes."
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -67,14 +79,15 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
                 granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 if (granted) error = null
             }
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                runCatching { camera?.cameraControl?.enableTorch(false) }
+                torchEnabled = false
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-
-    LaunchedEffect(granted) {
-        if (!granted) permission.launch(Manifest.permission.CAMERA)
-    }
+    LaunchedEffect(granted) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
 
     if (!granted) {
         Column(
@@ -83,9 +96,9 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Camera permission is required to scan a BQ Sqwad Share QR code.")
-            Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Request camera permission") }
+            Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
             if (error != null) {
-                Button(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
+                Button(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Settings") }
                 Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
             }
         }
@@ -104,119 +117,158 @@ fun QrScanner(onCodeScanned: (String) -> Unit) {
         active.set(true)
         onDispose {
             active.set(false)
+            runCatching { camera?.cameraControl?.enableTorch(false) }
             runCatching { cameraProvider?.unbindAll() }
+            camera = null
             cameraProvider = null
             runCatching { executor.shutdownNow() }
             runCatching { scanner.close() }
         }
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize()) {
         key(cameraAttempt) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { viewContext ->
-                PreviewView(viewContext).apply {
-                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                    val providerFuture = ProcessCameraProvider.getInstance(viewContext.applicationContext)
-                    providerFuture.addListener({
-                        if (!active.get()) return@addListener
-                        runCatching {
-                            val provider = providerFuture.get()
-                            cameraProvider = provider
-                            val preview = Preview.Builder().build().also {
-                                it.setSurfaceProvider(surfaceProvider)
-                            }
-                            val analysis = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .build()
-                            analysis.setAnalyzer(executor) { proxy ->
-                                val mediaImage = proxy.image
-                                if (
-                                    mediaImage == null || !active.get() || completed.get() ||
-                                    !processing.compareAndSet(false, true)
-                                ) {
-                                    proxy.close()
-                                } else {
-                                    try {
-                                        val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-                                        scanner.process(input)
-                                            .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
-                                                if (!active.get() || completed.get()) return@addOnSuccessListener
-                                                val raw = barcodes.firstOrNull()?.rawValue ?: return@addOnSuccessListener
-                                                val uri = runCatching { Uri.parse(raw) }.getOrNull()
-                                                val code = uri?.getQueryParameter("code")
-                                                val expires = uri?.getQueryParameter("expires")?.toLongOrNull() ?: 0L
-                                                val encodedKey = uri?.getQueryParameter("key")
-                                                val fingerprint = uri?.getQueryParameter("v")
-                                                val keyValid = if (!encodedKey.isNullOrBlank() && !fingerprint.isNullOrBlank()) {
-                                                    runCatching {
-                                                        val key = SessionCrypto.keyFromString(encodedKey)
-                                                        key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
-                                                    }.getOrDefault(false)
-                                                } else false
-                                                if (
-                                                    uri?.scheme == "bqsqwad" &&
-                                                    code != null && code.length == 6 && code.all(Char::isDigit) &&
-                                                    expires > System.currentTimeMillis() && keyValid
-                                                ) {
-                                                    if (completed.compareAndSet(false, true)) onCodeScanned(raw)
-                                                } else {
-                                                    error = if (expires > 0L && expires <= System.currentTimeMillis()) {
-                                                        "This receive QR code has expired."
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { viewContext ->
+                    PreviewView(viewContext).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        val providerFuture = ProcessCameraProvider.getInstance(viewContext.applicationContext)
+                        providerFuture.addListener({
+                            if (!active.get()) return@addListener
+                            try {
+                                val provider = providerFuture.get()
+                                if (!active.get()) return@addListener
+                                cameraProvider = provider
+                                val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
+                                val analysis = ImageAnalysis.Builder()
+                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                    .build()
+                                analysis.setAnalyzer(executor) { proxy ->
+                                    val mediaImage = proxy.image
+                                    if (mediaImage == null || !active.get() || completed.get() ||
+                                        !processing.compareAndSet(false, true)
+                                    ) {
+                                        proxy.close()
+                                    } else {
+                                        try {
+                                            val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
+                                            scanner.process(input)
+                                                .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
+                                                    if (!active.get() || completed.get()) return@addOnSuccessListener
+                                                    val raw = barcodes.firstOrNull()?.rawValue ?: return@addOnSuccessListener
+                                                    val uri = runCatching { Uri.parse(raw) }.getOrNull()
+                                                    val code = uri?.getQueryParameter("code")
+                                                    val expires = uri?.getQueryParameter("expires")?.toLongOrNull() ?: 0L
+                                                    val encodedKey = uri?.getQueryParameter("key")
+                                                    val fingerprint = uri?.getQueryParameter("v")
+                                                    val keyValid = if (!encodedKey.isNullOrBlank() && !fingerprint.isNullOrBlank()) {
+                                                        runCatching {
+                                                            val key = SessionCrypto.keyFromString(encodedKey)
+                                                            key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
+                                                        }.getOrDefault(false)
+                                                    } else false
+                                                    if (uri?.scheme == "bqsqwad" && code?.length == 6 &&
+                                                        code.all(Char::isDigit) && expires > System.currentTimeMillis() && keyValid
+                                                    ) {
+                                                        if (manualCode.isNotBlank() && manualCode != code) {
+                                                            error = "Connection code does not match this QR. Check the code and scan again."
+                                                            completed.set(false)
+                                                        } else if (completed.compareAndSet(false, true)) {
+                                                            onCodeScanned(raw)
+                                                        }
                                                     } else {
-                                                        "This is not a valid BQ Sqwad Share receive QR code."
+                                                        error = if (expires > 0L && expires <= System.currentTimeMillis()) {
+                                                            "This connection QR code has expired."
+                                                        } else "This is not a valid BQ Sqwad Share connection QR code."
                                                     }
                                                 }
+                                                .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
+                                                    if (active.get()) error = failure.localizedMessage ?: "Unable to read QR code."
+                                                }
+                                                .addOnCompleteListener {
+                                                    processing.set(false)
+                                                    proxy.close()
+                                                }
+                                        } catch (failure: Exception) {
+                                            processing.set(false)
+                                            proxy.close()
+                                            ContextCompat.getMainExecutor(viewContext).execute {
+                                                if (active.get()) error = failure.localizedMessage ?: "Unable to process camera frame."
                                             }
-                                            .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) {
-                                                if (active.get()) error = it.localizedMessage ?: "Unable to read QR code."
-                                            }
-                                            .addOnCompleteListener {
-                                                processing.set(false)
-                                                proxy.close()
-                                            }
-                                    } catch (failure: Exception) {
-                                        processing.set(false)
-                                        proxy.close()
-                                        ContextCompat.getMainExecutor(viewContext).execute {
-                                            if (active.get()) error = failure.localizedMessage ?: "Unable to process camera frame."
                                         }
                                     }
                                 }
+                                provider.unbindAll()
+                                val boundCamera = provider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    analysis,
+                                )
+                                camera = boundCamera
+                                torchAvailable = boundCamera.cameraInfo.hasFlashUnit()
+                                if (torchEnabled && torchAvailable) boundCamera.cameraControl.enableTorch(true)
+                            } catch (failure: Exception) {
+                                if (active.get()) error = failure.localizedMessage ?: "Unable to start the camera. Tap retry."
                             }
-                            provider.unbindAll()
-                            provider.bindToLifecycle(
-                                lifecycleOwner,
-                                CameraSelector.DEFAULT_BACK_CAMERA,
-                                preview,
-                                analysis,
-                            )
-                        }.onFailure {
-                            if (active.get()) error = it.localizedMessage ?: "Unable to start the camera."
-                        }
-                    }, ContextCompat.getMainExecutor(viewContext))
-                }
-            },
-        )
+                        }, ContextCompat.getMainExecutor(viewContext))
+                    }
+                },
+            )
         }
-        ScanFrame(Modifier.size(QR_SIZE))
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        ScanFrame(Modifier.align(Alignment.Center).size(QR_SIZE))
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Place the receive QR code inside the square", color = MaterialTheme.colorScheme.onSurface)
-            error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
+            IconButton(
+                enabled = torchAvailable,
+                onClick = {
+                    val next = !torchEnabled
+                    runCatching { camera?.cameraControl?.enableTorch(next) }
+                        .onSuccess { torchEnabled = next }
+                        .onFailure { error = "Torch could not be enabled on this camera." }
+                },
+            ) {
+                Icon(
+                    if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                    contentDescription = if (torchEnabled) "Turn torch off" else "Turn torch on",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Align the QR code inside the frame", color = MaterialTheme.colorScheme.onSurface)
+            OutlinedTextField(
+                value = manualCode,
+                onValueChange = { value ->
+                    manualCode = value.filter(Char::isDigit).take(6)
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Connection code / password (optional)") },
+                placeholder = { Text("6 digits") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+            Text("The code checks the QR. The QR itself securely carries the pairing key.", style = MaterialTheme.typography.bodySmall)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (error != null) {
                 Button(onClick = {
                     runCatching { cameraProvider?.unbindAll() }
+                    camera = null
                     cameraProvider = null
                     error = null
                     completed.set(false)
                     processing.set(false)
                     cameraAttempt += 1
-                }) { Text("Retry camera") }
+                }) { Text("Retry") }
             }
         }
     }

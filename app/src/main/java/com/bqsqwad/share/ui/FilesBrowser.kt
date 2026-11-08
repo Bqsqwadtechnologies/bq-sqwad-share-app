@@ -16,6 +16,19 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.Dialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -247,7 +261,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                     selectedUris.forEach { (key, uri) ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(uri.lastPathSegment?.substringAfterLast("/") ?: "Selected file", Modifier.weight(1f), maxLines = 1)
-                            TextButton(onClick = { selected.remove(key); selectedUris.remove(key) }) { Text("Remove") }
+                            IconButton(onClick = { selected.remove(key); selectedUris.remove(key) }) { Icon(Icons.Filled.Close, contentDescription = "Remove selected item") }
                         }
                     }
                 }
@@ -282,7 +296,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                     }
                                 }
                             }) { Text("Select all") }
-                            TextButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Text("Clear") }
+                            IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
                         }
                     }
                 }
@@ -321,7 +335,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                     Text(app.label, style = MaterialTheme.typography.titleSmall)
                                     Text(app.packageName, style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (isSelected) Text("✓", color = MaterialTheme.colorScheme.primary)
+                                if (isSelected) Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                             }
                         }
                     }
@@ -343,9 +357,9 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                         onClick = { openReceivedFile(context, item) },
                                         enabled = item.localPath?.let { File(it).isFile && File(it).canRead() } == true,
                                     ) { Text(receivedActionLabel(context, item)) }
-                                    TextButton(onClick = { deleteReceivedItem = item }) { Text("Delete") }
+                                    IconButton(onClick = { deleteReceivedItem = item }) { Icon(Icons.Filled.Delete, contentDescription = "Delete received item") }
                                 }
-                                if (isSelected) Text("✓")
+                                if (isSelected) Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                             }
                         }
                     }
@@ -368,30 +382,49 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                             onLongClick = { if (!isSelected) { select(item.key, item.sizeBytes); selectedUris[item.key] = item.uri } },
                         )) {
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (tab == "Photos") {
-                                    AsyncImage(
-                                        model = item.uri,
-                                        contentDescription = item.name,
-                                        modifier = Modifier.size(88.dp),
-                                        contentScale = ContentScale.Crop,
-                                    )
-                                } else if (tab == "Videos") {
-                                    AsyncImage(
-                                        model = item.uri,
-                                        imageLoader = videoImageLoader,
-                                        contentDescription = item.name,
-                                        modifier = Modifier.size(88.dp),
-                                        contentScale = ContentScale.Crop,
-                                    )
-                                } else {
-                                    androidx.compose.material3.Icon(
-                                        imageVector = when (tab) {
-                                            "Music" -> Icons.Filled.MusicNote
-                                            else -> Icons.Filled.FolderOpen
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(42.dp),
-                                    )
+                                Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+                                    if (tab == "Photos") {
+                                        AsyncImage(
+                                            model = item.uri,
+                                            contentDescription = item.name,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop,
+                                        )
+                                    } else if (tab == "Videos") {
+                                        AsyncImage(
+                                            model = item.uri,
+                                            imageLoader = videoImageLoader,
+                                            contentDescription = item.name,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop,
+                                        )
+                                        Icon(
+                                            Icons.Filled.PlayCircle,
+                                            contentDescription = "Video",
+                                            modifier = Modifier.size(34.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (tab == "Music") Icons.Filled.MusicNote else Icons.Filled.FolderOpen,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(42.dp),
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Surface(
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(25.dp),
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.padding(2.dp),
+                                            )
+                                        }
+                                    }
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
@@ -441,7 +474,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                     }
                                 }
                             },
-                        ) { Text(if (extracting) "Extracting…" else "Unzip") }
+                        ) { Icon(Icons.Filled.Unarchive, contentDescription = if (extracting) "Extracting" else "Unzip") }
                     }
                     TextButton(
                         enabled = !archiving && !extracting,
@@ -486,9 +519,9 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                                 }
                             }
                         },
-                    ) { Text(if (archiving) "Creating…" else "ZIP") }
+                    ) { Icon(Icons.Filled.FolderZip, contentDescription = if (archiving) "Creating archive" else "Create ZIP") }
                     TextButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Text("Clear") }
-                    Button(onClick = { shareDialog = true }) { Text("Send") }
+                    IconButton(onClick = { shareDialog = true }) { Icon(Icons.Filled.Send, contentDescription = "Send selected items") }
                 }
             }
         }
@@ -518,28 +551,40 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     }
 
     if (previewItem != null) {
-        AlertDialog(
-            onDismissRequest = { previewItem = null },
-            title = { Text(previewItem?.name.orEmpty()) },
-            text = {
-                AsyncImage(
-                    model = previewItem?.uri,
-                    contentDescription = previewItem?.name,
-                    modifier = Modifier.fillMaxWidth().height(380.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    previewItem?.let { item ->
-                        select(item.key, item.sizeBytes)
-                        selectedUris[item.key] = item.uri
+        Dialog(onDismissRequest = { previewItem = null }) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(previewItem?.name.orEmpty(), modifier = Modifier.weight(1f), maxLines = 2)
+                        IconButton(onClick = { previewItem = null }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close preview")
+                        }
                     }
-                    previewItem = null
-                }) { Text("Select photo") }
-            },
-            dismissButton = { TextButton(onClick = { previewItem = null }) { Text("Close") } },
-        )
+                    AsyncImage(
+                        model = previewItem?.uri,
+                        contentDescription = previewItem?.name,
+                        modifier = Modifier.fillMaxWidth().height(560.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = {
+                            previewItem?.let { item ->
+                                if (selected.containsKey(item.key)) {
+                                    selected.remove(item.key)
+                                    selectedUris.remove(item.key)
+                                } else {
+                                    select(item.key, item.sizeBytes)
+                                    selectedUris[item.key] = item.uri
+                                }
+                            }
+                            previewItem = null
+                        }) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = "Select photo", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (shareDialog) {
@@ -558,7 +603,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
 
                 }
             },
-            dismissButton = { TextButton(onClick = { shareDialog = false }) { Text("Cancel") } },
+            dismissButton = { IconButton(onClick = { shareDialog = false }) { Icon(Icons.Filled.Close, contentDescription = "Cancel send") } },
         )
     }
 
@@ -573,7 +618,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                     deleteReceivedItem = null
                 }) { Text("Delete permanently") }
             },
-            dismissButton = { TextButton(onClick = { deleteReceivedItem = null }) { Text("Cancel") } },
+            dismissButton = { IconButton(onClick = { deleteReceivedItem = null }) { Icon(Icons.Filled.Close, contentDescription = "Cancel delete") } },
         )
     }
 }

@@ -42,6 +42,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Close
@@ -810,219 +812,84 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
 @Composable
 private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
-    val peers by vm.wifiPeerList.collectAsState()
-    val connected by vm.connectedPeerIds.collectAsState()
-    val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
-    val wifiGroupConnected by vm.wifiDirect.connected.collectAsState()
-    val wifiDirectLinkReady by vm.wifiDirect.linkReady.collectAsState()
+    val wifiConnected by vm.wifiDirect.connected.collectAsState()
     val wifiError by vm.wifiDirect.error.collectAsState()
-    val pairingMessage by vm.incomingTransferMessage.collectAsState()
-    val connecting = if (
-        wifiStage in setOf(com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.GROUP_CONNECTED, com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.DATA_CHANNEL_READY) &&
-        connected.isEmpty() && wifiError == null && pairingMessage.isBlank()
-    ) setOf("pending") else emptySet()
-    val scannedCode by vm.scannedReceiveCode.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
-    val advertising = wifiGroupConnected
-    val advertisingError = wifiError
-    var showOwnQr by remember { mutableStateOf(false) }
-    var qrRemainingSeconds by remember { mutableStateOf(0L) }
-    val matchingPeers = peers
-    val discoveryError = wifiError
-    val connectionError = wifiError
     val requiredPermissions = remember {
         if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
         else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
     var permissionDenied by remember { mutableStateOf(false) }
-    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    var remainingSeconds by remember { mutableStateOf(0L) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionDenied = MediaPermissions.missing(context, requiredPermissions).isNotEmpty()
+        if (!permissionDenied) vm.startSendSession()
+    }
+    LaunchedEffect(requiredPermissions) {
         val missing = MediaPermissions.missing(context, requiredPermissions)
         permissionDenied = missing.isNotEmpty()
-        if (missing.isEmpty()) {
-            if (showOwnQr && scannedCode.isBlank()) {
-                vm.stopWifiDirectDiscovery()
-                vm.startSendSession()
-            } else if (scannedCode.isNotBlank()) {
-                vm.discoverForScannedSession()
-            } else {
-                vm.discoverWifiDirect()
-            }
-        }
+        if (missing.isEmpty()) vm.startSendSession() else permissionLauncher.launch(missing)
     }
-    LaunchedEffect(requiredPermissions, showOwnQr, scannedCode) {
-        val missing = MediaPermissions.missing(context, requiredPermissions)
-        permissionDenied = missing.isNotEmpty()
-        if (missing.isEmpty()) {
-            if (showOwnQr && scannedCode.isBlank()) {
-                vm.stopWifiDirectDiscovery()
-                vm.startSendSession()
-            } else vm.discoverWifiDirect()
-        } else perms.launch(missing)
-    }
-    LaunchedEffect(expiresAt, showOwnQr, scannedCode) {
-        while ((showOwnQr || scannedCode.isNotBlank()) && expiresAt > 0L) {
-            val remaining = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            qrRemainingSeconds = remaining
-            if (remaining <= 0L) {
+    LaunchedEffect(expiresAt) {
+        while (expiresAt > 0L) {
+            remainingSeconds = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+            if (remainingSeconds <= 0L) {
                 vm.expireReceiveSessionIfNeeded()
                 break
             }
             delay(1000L)
         }
     }
-    val senderQrCode = if (showOwnQr && advertising && expiresAt > System.currentTimeMillis() && qrRemainingSeconds > 0L) vm.sessionCode else ""
-    val senderQrPayload = if (senderQrCode.isNotBlank()) "bqsqwad://share?code=$senderQrCode&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        WifiConnectionControls()
-        if (pairingMessage.isNotBlank()) {
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(pairingMessage, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.dismissIncomingTransferMessage() }) { Text("Dismiss") }
-                }
-            }
-        }
-        Text(stringResource(R.string.looking), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.privacy_note))
-        if (permissionDenied) {
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Wi-Fi Direct permission is missing")
-                    Text("Allow Nearby devices access so this phone can discover and connect directly to another phone.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        val missing = MediaPermissions.missing(context, requiredPermissions)
-                        if (missing.isNotEmpty()) perms.launch(missing) else if (showOwnQr && scannedCode.isBlank()) vm.startSendSession() else vm.discoverWifiDirect()
-                    }) { Text("Request missing permissions") }
-                    TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
-                }
-            }
-        }
-        discoveryError?.let { error ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Wi-Fi Direct discovery could not start")
-                    Text(error, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { vm.discoverWifiDirect() }) { Text("Retry discovery") }
-                }
-            }
-        }
-        connectionError?.let { error ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Wi-Fi Direct connection could not be completed", style = MaterialTheme.typography.titleSmall)
-                    Text(error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        if (showOwnQr && scannedCode.isBlank()) {
-            if (senderQrCode.isNotBlank()) {
-                Image(
-                    bitmap = qrBitmap(senderQrPayload).asImageBitmap(),
-                    contentDescription = "QR code for the receiver to scan",
-                    modifier = Modifier.size(QR_SIZE),
-                )
-                Text("Let the receiving phone scan this code to connect to you.")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Code: $senderQrCode", style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share sender code", senderQrCode))
-                        Toast.makeText(context, "Sender code copied.", Toast.LENGTH_SHORT).show()
-                    }) { Text("Copy") }
-                }
-                Text("Expires in %02d:%02d".format(qrRemainingSeconds / 60, qrRemainingSeconds % 60), style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text("Preparing your QR code…")
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-            }
-            advertisingError?.let { error ->
-                Text("Could not start the sender QR session: $error", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            OutlinedButton(onClick = { vm.startSendSession() }) { Text("Generate a new QR code") }
-            OutlinedButton(onClick = {
-                vm.stopReceiveSession()
-                showOwnQr = false
-            }) { Text("Use Wi-Fi Direct device discovery instead") }
-        } else if (scannedCode.isNotBlank()) {
-            Text("Connecting to the phone that displayed your scanned QR code.")
-            Text("Once the encrypted connection is ready, either phone can choose files to send.", style = MaterialTheme.typography.bodySmall)
-        } else {
-            OutlinedButton(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
-                Text("Scan the other phone's QR code to pair")
-            }
-        }
-        if (connecting.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                    Column {
-                        Text("Connecting to device…", style = MaterialTheme.typography.titleSmall)
-                        Text("Keep both devices nearby while the connection is established.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        if (connected.isNotEmpty()) {
-            Text("${connected.size} device(s) connected", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        }
-        if (!showOwnQr && matchingPeers.isEmpty()) Text("Searching for nearby devices… Keep both devices close and Wi-Fi enabled.", modifier = Modifier.padding(vertical = 12.dp))
-        Text(
-            "The QR code authorizes a one-time encrypted session. Scan it on the intended phone; files and chat unlock only after both devices authenticate the session.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-        if (connected.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Encrypted Wi-Fi Direct connection ready", color = MaterialTheme.colorScheme.primary)
-                    Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) { Text("Choose files to send") }
-                }
-            }
-        } else {
-            matchingPeers.forEach { peer ->
-                val isConnecting = connecting.isNotEmpty()
-                Card(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(
-                        enabled = scannedCode.length == 6 && !isConnecting,
-                    ) {
-                        vm.dismissIncomingTransferMessage()
-                        vm.connectWifiDirect(peer.address)
-                    },
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(peer.name, style = MaterialTheme.typography.titleSmall)
-                            Text(if (isConnecting) "Connecting…" else "Wi-Fi Direct · ${peer.address}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (isConnecting) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                        else Text(if (scannedCode.isBlank()) "Scan QR first" else "Connect", color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
+    val code = if (wifiConnected && expiresAt > System.currentTimeMillis() && remainingSeconds > 0L) vm.sessionCode else ""
+    val payload = if (code.isNotBlank()) "bqsqwad://share?code=$code&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
 
-        if (scannedCode.isNotBlank() && connected.isEmpty()) {
-            OutlinedButton(
-                onClick = { vm.clearScannedChatSession(); nav.navigate("scan") },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Scan a different QR code") }
-        }
-        if (scannedCode.isBlank() && !showOwnQr) {
-            Button(onClick = { nav.navigate("scan") }, modifier = Modifier.height(48.dp)) { Text("Scan a receiver QR code") }
-            OutlinedButton(
-                onClick = {
-                    showOwnQr = true
+    Column(
+        Modifier.fillMaxSize().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (code.isNotBlank()) {
+            Image(
+                bitmap = qrBitmap(payload).asImageBitmap(),
+                contentDescription = "Connection QR code",
+                modifier = Modifier.size(QR_SIZE),
+            )
+            Text(code, style = MaterialTheme.typography.headlineLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                IconButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share connection code", code))
+                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                }) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy connection code")
+                }
+                Text("%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { vm.startSendSession() }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh connection code")
+                }
+            }
+        } else {
+            CircularProgressIndicator()
+            Text(
+                when {
+                    permissionDenied -> "Camera and nearby-device permission is required."
+                    wifiError != null -> wifiError.orEmpty()
+                    else -> "Preparing connection QR…"
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (showOwnQr) "Refresh sender QR code" else "Show my QR code for the receiver") }
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            if (permissionDenied) {
+                IconButton(onClick = {
+                    val missing = MediaPermissions.missing(context, requiredPermissions)
+                    if (missing.isNotEmpty()) permissionLauncher.launch(missing)
+                    else vm.startSendSession()
+                }) { Icon(Icons.Filled.Refresh, contentDescription = "Retry permissions") }
+            } else if (wifiError != null) {
+                IconButton(onClick = { vm.startSendSession() }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Retry connection")
+                }
+            }
         }
     }
 }
@@ -1030,167 +897,96 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
 @Composable
 private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
-    val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
     val wifiConnected by vm.wifiDirect.connected.collectAsState()
-    val secureReady by vm.chatSessionReady.collectAsState()
-    val connecting = if (wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING) setOf("pending") else emptySet()
+    val expiresAt by vm.receiveExpiresAt.collectAsState()
     val incomingMessage by vm.incomingTransferMessage.collectAsState()
     val connectionError by vm.wifiDirect.error.collectAsState()
-    val expiresAt by vm.receiveExpiresAt.collectAsState()
-    val advertising = wifiConnected
-    val advertisingError by vm.wifiDirect.error.collectAsState()
+    val secureReady by vm.chatSessionReady.collectAsState()
     var remainingSeconds by remember { mutableStateOf(0L) }
     var nearbyPermissionsGranted by remember { mutableStateOf(false) }
-    val requiredReceivePermissions = remember {
+    val requiredPermissions = remember {
         if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
         else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
-    fun startReceivingSafely() {
+    fun startReceiving() {
         runCatching { vm.startReceiveSession() }.onFailure {
-            Toast.makeText(context, "Could not start receiving. Check Wi-Fi Direct permissions and try again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Could not start receive session. Check permissions and Wi-Fi.", Toast.LENGTH_LONG).show()
         }
     }
-    val receivePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
-        if (nearbyPermissionsGranted) startReceivingSafely()
-        else Toast.makeText(context, "Allow Nearby devices permission to receive files.", Toast.LENGTH_LONG).show()
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        nearbyPermissionsGranted = MediaPermissions.missing(context, requiredPermissions).isEmpty()
+        if (nearbyPermissionsGranted) startReceiving()
     }
-    LaunchedEffect(requiredReceivePermissions) {
-        nearbyPermissionsGranted = MediaPermissions.missing(context, requiredReceivePermissions).isEmpty()
-        if (nearbyPermissionsGranted) startReceivingSafely()
-        else receivePermissions.launch(MediaPermissions.missing(context, requiredReceivePermissions))
+    LaunchedEffect(requiredPermissions) {
+        val missing = MediaPermissions.missing(context, requiredPermissions)
+        nearbyPermissionsGranted = missing.isEmpty()
+        if (nearbyPermissionsGranted) startReceiving() else permissionLauncher.launch(missing)
     }
-    DisposableEffect(Unit) {
-        onDispose { vm.stopReceiveSession() }
-    }
+    DisposableEffect(Unit) { onDispose { vm.stopReceiveSession() } }
     LaunchedEffect(expiresAt) {
         while (expiresAt > 0L) {
-            val remaining = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            remainingSeconds = remaining
-            if (remaining <= 0L) {
+            remainingSeconds = ((expiresAt - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+            if (remainingSeconds <= 0L) {
                 vm.expireReceiveSessionIfNeeded()
                 break
             }
             delay(1000L)
         }
     }
-    val code = if (expiresAt > 0L && remainingSeconds > 0L && advertising) vm.sessionCode else ""
+    val code = if (wifiConnected && expiresAt > System.currentTimeMillis() && remainingSeconds > 0L) vm.sessionCode else ""
     val payload = if (code.isNotBlank()) "bqsqwad://share?code=$code&expires=$expiresAt&key=${vm.keyText}&v=${vm.verification}" else ""
-    Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        WifiConnectionControls()
-        Text(stringResource(R.string.show_qr), style = MaterialTheme.typography.titleLarge)
-        OutlinedButton(
-            onClick = { vm.stopReceiveSession(); nav.navigate("scan") },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Scan a sender QR code instead") }
-        if (!nearbyPermissionsGranted) {
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Wi-Fi Direct permission is needed to receive files.")
-                    Button(onClick = {
-                        val missing = MediaPermissions.missing(context, requiredReceivePermissions)
-                        if (missing.isNotEmpty()) receivePermissions.launch(missing) else {
-                            nearbyPermissionsGranted = true
-                            startReceivingSafely()
-                        }
-                    }) { Text("Request missing permissions") }
-                    TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Android app settings") }
-                }
-            }
-        }
-        if (connecting.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 3.dp)
-                    Column {
-                        Text("Connecting to sender…", style = MaterialTheme.typography.titleSmall)
-                        Text("Keep this screen open while the devices establish their connection.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        if (incomingMessage.isNotBlank()) {
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(incomingMessage, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.dismissIncomingTransferMessage() }) { Text("Dismiss") }
-                }
-            }
-        }
-        connectionError?.let { error ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Wi-Fi Direct connection could not be completed", style = MaterialTheme.typography.titleSmall)
-                    Text(error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        advertisingError?.let { error ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Wi-Fi Direct group could not be created", style = MaterialTheme.typography.titleSmall)
-                    Text(error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
+
+    Column(
+        Modifier.fillMaxSize().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
         if (code.isNotBlank()) {
-            Box(
-                Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    bitmap = qrBitmap(payload).asImageBitmap(),
-                    contentDescription = stringResource(R.string.show_qr),
-                    modifier = Modifier.size(QR_SIZE),
-                )
-            }
-            Text(stringResource(R.string.qr_help))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text("${stringResource(R.string.manual_code)}: $code", style = MaterialTheme.typography.headlineSmall)
-                TextButton(onClick = {
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share receive code", code))
-                    Toast.makeText(context, "Receive code copied.", Toast.LENGTH_SHORT).show()
-                }) { Text("Copy") }
-            }
-            Text("Code expires in %02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60))
-        } else {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(
-                    when {
-                        advertisingError != null -> "The receive code is unavailable until Wi-Fi Direct group is ready."
-                        nearbyPermissionsGranted && expiresAt > 0L -> "Starting Wi-Fi Direct…"
-                        nearbyPermissionsGranted -> "No active receive session. Generate a new code to receive files."
-                        else -> "Grant Wi-Fi Direct permission to create a receive code."
-                    }
-                )
-            }
-        }
-        if (nearbyPermissionsGranted) {
-            Button(onClick = { startReceivingSafely() }) {
-                Text(if (advertisingError != null) "Retry receive setup" else if (code.isBlank()) "Generate new code" else "Regenerate code")
+            Image(
+                bitmap = qrBitmap(payload).asImageBitmap(),
+                contentDescription = "Receive connection QR code",
+                modifier = Modifier.size(QR_SIZE),
+            )
+            Text(code, style = MaterialTheme.typography.headlineLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                IconButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share connection code", code))
+                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                }) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy connection code") }
+                Text("%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { startReceiving() }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh receive code")
+                }
             }
         } else {
-            Button(onClick = { receivePermissions.launch(requiredReceivePermissions) }) {
-                Text("Grant Wi-Fi Direct permission")
+            CircularProgressIndicator()
+            Text(
+                when {
+                    !nearbyPermissionsGranted -> "Nearby-device permission is required."
+                    connectionError != null -> connectionError.orEmpty()
+                    else -> "Preparing receive QR…"
+                },
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            if (!nearbyPermissionsGranted || connectionError != null) {
+                IconButton(onClick = {
+                    val missing = MediaPermissions.missing(context, requiredPermissions)
+                    if (missing.isNotEmpty()) permissionLauncher.launch(missing)
+                    else { nearbyPermissionsGranted = true; startReceiving() }
+                }) { Icon(Icons.Filled.Refresh, contentDescription = "Retry receive setup") }
             }
         }
-        Text("${stringResource(R.string.verification)}: ${vm.verification}")
-        if (secureReady) {
-            Text("Encrypted Wi-Fi Direct connection ready.", color = MaterialTheme.colorScheme.primary)
-            Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) { Text("Choose files to send") }
+        if (incomingMessage.isNotBlank()) Text(incomingMessage, color = MaterialTheme.colorScheme.error)
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { nav.navigate("scan") }) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan connection QR")
+            }
+            if (secureReady) {
+                IconButton(onClick = { nav.navigate("picker") }) {
+                    Icon(Icons.Filled.Send, contentDescription = "Choose and send files")
+                }
+            }
         }
     }
 }
@@ -1541,7 +1337,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Appearance", style = MaterialTheme.typography.titleMedium)
                     BrandLogo(Modifier.size(72.dp), "Current BQ Sqwad Share logo")
-                    Text("Brand assets are stored separately: branding/app-identity/app-icon.png for the app icon and branding/company-identity/company-icon.png for the company logo. Replace the appropriate source file and regenerate branding assets when either identity changes.")
+                    
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("light", "dark").forEach { mode ->
                             FilterChip(selected = s.themeMode == mode, onClick = { vm.theme(mode) }, label = { Text(mode) })
