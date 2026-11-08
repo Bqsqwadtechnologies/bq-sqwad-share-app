@@ -971,40 +971,40 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(vertical = 8.dp),
         )
-        matchingPeers.forEach { peer ->
-            val isConnected = wifiDirectLinkReady && connected.isNotEmpty()
-            val isConnecting = connecting.isNotEmpty()
-            Card(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(
-                    enabled = scannedCode.length == 6 && !isConnected && !isConnecting,
+        if (connected.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Encrypted Wi-Fi Direct connection ready", color = MaterialTheme.colorScheme.primary)
+                    Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) { Text("Choose files to send") }
+                }
+            }
+        } else {
+            matchingPeers.forEach { peer ->
+                val isConnecting = connecting.isNotEmpty()
+                Card(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(
+                        enabled = scannedCode.length == 6 && !isConnecting,
+                    ) {
+                        vm.dismissIncomingTransferMessage()
+                        vm.connectWifiDirect(peer.address)
+                    },
                 ) {
-                    vm.connectWifiDirect(peer.address)
-                },
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(peer.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            when {
-                                isConnected -> "Connected · ready to share"
-                                isConnecting -> "Connecting…"
-                                else -> "Wi-Fi Direct device · tap to connect"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    when {
-                        isConnected -> TextButton(onClick = { nav.navigate("picker") }) { Text("Choose files") }
-                        isConnecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                        else -> Text(if (scannedCode.isBlank()) "Scan QR first" else "Connect", color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(peer.name, style = MaterialTheme.typography.titleSmall)
+                            Text(if (isConnecting) "Connecting…" else "Wi-Fi Direct device · tap to connect", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (isConnecting) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        else Text(if (scannedCode.isBlank()) "Scan QR first" else "Connect", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
         }
+
         if (scannedCode.isBlank() && !showOwnQr) {
             Button(onClick = { nav.navigate("scan") }, modifier = Modifier.height(48.dp)) { Text("Scan a receiver QR code") }
             OutlinedButton(
@@ -1022,6 +1022,7 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
     val wifiStage by vm.wifiDirect.connectionStage.collectAsState()
     val wifiConnected by vm.wifiDirect.connected.collectAsState()
+    val secureReady by vm.chatSessionReady.collectAsState()
     val connecting = if (wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING) setOf("pending") else emptySet()
     val incomingMessage by vm.incomingTransferMessage.collectAsState()
     val connectionError by vm.wifiDirect.error.collectAsState()
@@ -1177,6 +1178,10 @@ private fun Receive(nav: NavHostController, vm: ShareViewModel) {
             }
         }
         Text("${stringResource(R.string.verification)}: ${vm.verification}")
+        if (secureReady) {
+            Text("Encrypted Wi-Fi Direct connection ready.", color = MaterialTheme.colorScheme.primary)
+            Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) { Text("Choose files to send") }
+        }
     }
 }
 
