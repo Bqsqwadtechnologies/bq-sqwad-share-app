@@ -74,6 +74,16 @@ class ShareViewModel @Inject constructor(
         }
     }
 
+    fun discoverForScannedSession() {
+        viewModelScope.launch {
+            if (wifiDirect.connected.value) {
+                wifiDirect.removeGroup()
+                delay(750L)
+            }
+            discoverWifiDirect()
+        }
+    }
+
     fun connectWifiDirect(deviceAddress: String) {
         wifiDirectActionError.value = null
         runCatching { wifiDirect.connect(deviceAddress) }.onFailure {
