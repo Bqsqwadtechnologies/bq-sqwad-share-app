@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
@@ -169,6 +170,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                     adHistory.none { it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") } &&
                     (previous != null || item.createdAt >= System.currentTimeMillis() - 120_000L)
                 ) {
+                    delay(2_000L)
                     ads.showTransferComplete(activity, item.displayName.startsWith("outgoing-folder-", ignoreCase = true))
                 }
                 previousAdTransferStates[item.id] = item.status
@@ -204,7 +206,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE")
             }
             LaunchedEffect(currentRoute, adsAllowed, adFree, hasActiveTransfers) {
-                ads.setAppOpenAllowed(currentRoute == "home" && adsAllowed && !adFree && !hasActiveTransfers)
+                val allowAppOpen = currentRoute == "home" && adsAllowed && !adFree && !hasActiveTransfers
+                ads.setAppOpenAllowed(allowAppOpen)
+                if (allowAppOpen) {
+                    delay(2_000L)
+                    if (currentRoute == "home" && adsAllowed && !adFree && !hasActiveTransfers) {
+                        ads.showAppOpenIfReady(activity)
+                    }
+                }
             }
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
@@ -284,7 +293,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             // Keep ads on browsing/information pages only. Never show them
                             // during pairing, QR scanning, sending, receiving, or transfer flows.
                             val adVisibleRoutes = setOf(
-                                "home", "files", "history", "settings", "favorites", "storage-intelligence",
+                                "home", "files", "history", "settings", "favorites", "storage-intelligence", "more",
                                 "chat", "device-hub", "cleaner", "folder-transfer", "team-sharing",
                                 "library/{section}", "media/{kind}",
                             )
@@ -805,6 +814,11 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             minLines = 2,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         )
+                                    }
+                                }
+                                if (!adFree && adsAllowed) {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        NativeSlot(enabled = true, adUnitId = AdUnits.HOME_NATIVE)
                                     }
                                 }
                             }

@@ -9,21 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.bqsqwad.share.ads.AdManager
 import com.bqsqwad.share.ui.ShareAppRoot
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
-    @Inject lateinit var ads: AdManager
-    override fun onStart() {
-        super.onStart()
-        if (ads.consentResolved && ads.canRequestAds) {
-            ads.showAppOpenIfReady(this)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

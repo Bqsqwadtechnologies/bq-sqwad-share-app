@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import com.bqsqwad.share.ads.BuildConfig
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
@@ -64,30 +65,40 @@ object AdUnits {
 
 @Composable
 fun BannerSlot(enabled: Boolean, adUnitId: String, modifier: Modifier = Modifier) {
-    if (!enabled) return
-    val context = LocalContext.current
-    val adView = remember(adUnitId) {
-        AdView(context).apply {
-            setAdSize(AdSize.BANNER)
-            this.adUnitId = adUnitId
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
+    var delayFinished by remember(adUnitId) { mutableStateOf(false) }
+    LaunchedEffect(enabled, adUnitId) {
+        delayFinished = false
+        if (enabled) {
+            delay(2_000L)
+            delayFinished = true
         }
     }
-    DisposableEffect(adView) {
-        onDispose { adView.destroy() }
+    val context = LocalContext.current
+    val adView = remember(adUnitId, delayFinished) {
+        if (!delayFinished) null else runCatching {
+            AdView(context).apply {
+                setAdSize(AdSize.BANNER)
+                this.adUnitId = adUnitId
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+            }
+        }.getOrNull()
     }
+    DisposableEffect(adView) {
+        onDispose { adView?.destroy() }
+    }
+    if (!enabled || !delayFinished || adView == null) return
     AndroidView(
         modifier = modifier.fillMaxWidth().height(60.dp),
         factory = {
-            adView.apply { loadAd(AdRequest.Builder().build()) }
+            adView.apply { runCatching { loadAd(AdRequest.Builder().build()) } }
         },
         update = { view ->
             if (view.adUnitId != adUnitId) {
                 view.adUnitId = adUnitId
-                view.loadAd(AdRequest.Builder().build())
+                runCatching { view.loadAd(AdRequest.Builder().build()) }
             }
         },
     )
@@ -95,23 +106,29 @@ fun BannerSlot(enabled: Boolean, adUnitId: String, modifier: Modifier = Modifier
 
 @Composable
 fun NativeSlot(enabled: Boolean, adUnitId: String, modifier: Modifier = Modifier) {
-    if (!enabled) return
     val context = LocalContext.current
     var nativeAd by remember(adUnitId) { mutableStateOf<NativeAd?>(null) }
-    LaunchedEffect(adUnitId) {
-        val loader = AdLoader.Builder(context, adUnitId)
-            .forNativeAd { loaded -> nativeAd = loaded }
-            .withAdListener(object : AdListener() {
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    nativeAd = null
-                }
-            })
-            .build()
-        loader.loadAd(AdRequest.Builder().build())
+    LaunchedEffect(adUnitId, enabled) {
+        nativeAd = null
+        if (enabled) {
+            delay(2_000L)
+            runCatching {
+                val loader = AdLoader.Builder(context, adUnitId)
+                    .forNativeAd { loaded -> nativeAd = loaded }
+                    .withAdListener(object : AdListener() {
+                        override fun onAdFailedToLoad(error: LoadAdError) {
+                            nativeAd = null
+                        }
+                    })
+                    .build()
+                loader.loadAd(AdRequest.Builder().build())
+            }.onFailure { nativeAd = null }
+        }
     }
     DisposableEffect(nativeAd) {
         onDispose { nativeAd?.destroy() }
     }
+    if (!enabled) return
     nativeAd?.let { ad ->
         AndroidView(
             modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
