@@ -267,13 +267,14 @@ class ShareViewModel @Inject constructor(
             chatSessionReady.value = false
             chatReadyEndpoints.value = emptySet()
             chatMessages.value = emptyList()
-                secureWifiCipher.set(null)
+            secureWifiCipher.set(null)
             wifiDirect.removeGroup()
-                updateTransferServiceIfIdle()
+            updateTransferServiceIfIdle()
         }
     }
 
     fun stopReceiveSession() {
+        sessionCode = ""
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
         wifiDirect.removeGroup()
