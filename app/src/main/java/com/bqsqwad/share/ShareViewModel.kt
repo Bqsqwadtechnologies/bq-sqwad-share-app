@@ -165,6 +165,8 @@ class ShareViewModel @Inject constructor(
     private val vmHandler = CoroutineExceptionHandler { _, failure ->
         Log.e("ShareViewModel", "Unhandled Wi-Fi pairing coroutine failure", failure)
         incomingTransferMessage.value = failure.message ?: "The connection encountered an unexpected error. Please try again."
+        hostBusy.value = false
+        joinBusy.value = false
     }
     private val resumableReceiver by lazy { ResumableFileReceiver(File(context.filesDir, "resumable-incoming")) }
 
