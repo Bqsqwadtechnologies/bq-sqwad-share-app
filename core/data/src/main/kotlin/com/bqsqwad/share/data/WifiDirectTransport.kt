@@ -265,6 +265,16 @@ class WifiDirectTransport @Inject constructor(
         }
     }
 
+    @androidx.annotation.RequiresApi(29)
+    private fun hostConfig(ssid: String, passphrase: String, band: Int): WifiP2pConfig =
+        WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(passphrase)
+            .enablePersistentMode(false).setGroupOperatingBand(band).build()
+
+    @androidx.annotation.RequiresApi(29)
+    private fun joinConfig(target: JoinTarget): WifiP2pConfig =
+        WifiP2pConfig.Builder().setNetworkName(target.ssid).setPassphrase(target.passphrase)
+            .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
+
     private fun acquireWifiLock() {
         runCatching {
             if (wifiLock?.isHeld != true) {
@@ -317,10 +327,8 @@ class WifiDirectTransport @Inject constructor(
         val channel = p2pChannel()
         val attempts = mutableListOf<WifiP2pConfig?>()
         if (Build.VERSION.SDK_INT >= 29) {
-            attempts += WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(passphrase)
-                .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ).build()
-            attempts += WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(passphrase)
-                .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
+            attempts += hostConfig(ssid, passphrase, WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
+            attempts += hostConfig(ssid, passphrase, WifiP2pConfig.GROUP_OWNER_BAND_AUTO)
         }
         attempts += null
         var failureCode = -1
@@ -377,8 +385,7 @@ class WifiDirectTransport @Inject constructor(
         _joinStatus.value = "Joining the other phone directly..."
         var p2pConnected = false
         if (Build.VERSION.SDK_INT >= 29) {
-            val config = WifiP2pConfig.Builder().setNetworkName(target.ssid).setPassphrase(target.passphrase)
-                .enablePersistentMode(false).setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build()
+            val config = joinConfig(target)
             p2pConnected = awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
         }
         if (!p2pConnected && target.hostMac.isNotBlank()) {
