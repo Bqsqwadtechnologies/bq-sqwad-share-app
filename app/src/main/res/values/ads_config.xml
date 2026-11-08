@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  AdMob IDs for BQ Sqwad Share (com.bqsqwad.share).
-  Replace test values with your real IDs from AdMob.
-  Keep Kotlin AdUnits in Slots.kt in sync with these strings.
--->
 <resources>
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
-    <string name="ad_unit_banner_home" translatable="false">ca-app-pub-3940256099942544/9214589741</string>
-    <string name="ad_unit_native_lists" translatable="false">ca-app-pub-3940256099942544/2247696110</string>
-    <string name="ad_unit_interstitial_home" translatable="false">ca-app-pub-3940256099942544/1033173712</string>
-    <string name="ad_unit_rewarded" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
-    <string name="ad_unit_app_open" translatable="false">ca-app-pub-3940256099942544/9257395921</string>
+    <string name="admob_app_id" translatable="false">ca-app-pub-2748789567113929~9250342978</string>
+    <string name="ad_unit_home_banner" translatable="false">ca-app-pub-2748789567113929/3184852834</string>
+    <string name="ad_unit_home_native" translatable="false">ca-app-pub-2748789567113929/4105208956</string>
+    <string name="ad_unit_history_banner" translatable="false">ca-app-pub-2748789567113929/2610137763</string>
+    <string name="ad_unit_apps_native" translatable="false">ca-app-pub-2748789567113929/7661310589</string>
+    <string name="ad_unit_history_native" translatable="false">ca-app-pub-2748789567113929/8792402730</string>
+    <string name="ad_unit_transfer_interstitial" translatable="false">ca-app-pub-2748789567113929/9483714054</string>
+    <string name="ad_unit_ad_free_rewarded" translatable="false">ca-app-pub-2748789567113929/4525854668</string>
+    <string name="ad_unit_premium_rewarded" translatable="false">ca-app-pub-2748789567113929/5498181672</string>
+    <string name="ad_unit_app_open" translatable="false">ca-app-pub-2748789567113929/1843851002</string>
+    <string name="ad_unit_photos_native" translatable="false">ca-app-pub-2748789567113929/2764207122</string>
+    <string name="ad_unit_videos_native" translatable="false">ca-app-pub-2748789567113929/4334282970</string>
+    <string name="ad_unit_music_native" translatable="false">ca-app-pub-2748789567113929/1586856824</string>
+    <string name="ad_unit_files_native" translatable="false">ca-app-pub-2748789567113929/5399952630</string>
+    <string name="ad_unit_favorites_native" translatable="false">ca-app-pub-2748789567113929/1460707621</string>
+    <string name="ad_unit_more_banner" translatable="false">ca-app-pub-2748789567113929/8081956290</string>
+    <string name="ad_unit_storage_banner" translatable="false">ca-app-pub-2748789567113929/5786965443</string>
+    <string name="ad_unit_team_native" translatable="false">ca-app-pub-2748789567113929/2726734014</string>
+    <string name="ad_unit_folder_complete_interstitial" translatable="false">ca-app-pub-2748789567113929/6647611818</string>
 </resources>
