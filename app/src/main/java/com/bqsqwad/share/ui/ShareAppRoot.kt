@@ -816,7 +816,6 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
     val wifiGroupConnected by vm.wifiDirect.connected.collectAsState()
     val wifiDirectLinkReady by vm.wifiDirect.linkReady.collectAsState()
     val connecting = if (wifiStage == com.bqsqwad.share.data.WifiDirectTransport.ConnectionStage.CONNECTING) setOf("pending") else emptySet()
-    val incoming by vm.nearby.incoming.collectAsState()
     val scannedCode by vm.scannedReceiveCode.collectAsState()
     val expiresAt by vm.receiveExpiresAt.collectAsState()
     val advertising = wifiGroupConnected
@@ -891,7 +890,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         discoveryError?.let { error ->
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Nearby discovery could not start")
+                    Text("Wi-Fi Direct discovery could not start")
                     Text(error, style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { vm.discoverWifiDirect() }) { Text("Retry discovery") }
                 }
@@ -900,7 +899,7 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
         connectionError?.let { error ->
             Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Nearby connection could not be completed", style = MaterialTheme.typography.titleSmall)
+                    Text("Wi-Fi Direct connection could not be completed", style = MaterialTheme.typography.titleSmall)
                     Text(error, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -933,23 +932,15 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
             OutlinedButton(onClick = {
                 vm.stopReceiveSession()
                 showOwnQr = false
-            }) { Text("Use nearby device list instead") }
+            }) { Text("Use Wi-Fi Direct device discovery instead") }
         } else if (scannedCode.isNotBlank()) {
             Text("Connecting to the phone that displayed your scanned QR code.")
             Text("The sender will choose the files. This phone will receive them after the sender starts the transfer.", style = MaterialTheme.typography.bodySmall)
         } else {
-            androidx.compose.material3.OutlinedTextField(
-                value = receiveCode,
-                onValueChange = {
-                    val cleaned = it.filter(Char::isDigit).take(6)
-                    receiveCode = cleaned
-                    if (cleaned != scannedCode) vm.clearScannedChatSession()
-                },
-                label = { Text("Enter 6-digit receive code") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+            OutlinedButton(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
+                Text("Scan the other phone's QR code to pair")
+            }
+
         if (connecting.isNotEmpty()) {
             Card(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Row(
@@ -961,31 +952,6 @@ private fun Send(nav: NavHostController, vm: ShareViewModel) {
                     Column {
                         Text("Connecting to device…", style = MaterialTheme.typography.titleSmall)
                         Text("Keep both devices nearby while the connection is established.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        incoming?.let { request ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Verify this connection", style = MaterialTheme.typography.titleSmall)
-                    Text("Device: ${request.name}")
-                    Text("Nearby verification digits: ${request.info}", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Compare these digits with the receiving phone. Accept only if they match on both devices.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.nearby.accept(request.endpointId) }) {
-                            Text(stringResource(R.string.accept))
-                        }
-                        OutlinedButton(onClick = { vm.nearby.reject(request.endpointId) }) {
-                            Text(stringResource(R.string.decline))
-                        }
-                        TextButton(onClick = {
-                            vm.block(request.name)
-                            vm.nearby.reject(request.endpointId)
-                        }) { Text(stringResource(R.string.block)) }
                     }
                 }
             }
