@@ -10,12 +10,34 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.bqsqwad.share.R
 import com.bqsqwad.share.MainActivity
 
 class TransferService : Service() {
+    private var transferWakeLock: PowerManager.WakeLock? = null
+
+    private fun setTransferWakeLock(keepAwake: Boolean) {
+        if (keepAwake) {
+            val lock = transferWakeLock ?: getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:FileTransfer")
+                .also { transferWakeLock = it }
+            if (!lock.isHeld) lock.acquire(10 * 60 * 60 * 1000L)
+        } else {
+            transferWakeLock?.let { lock ->
+                if (lock.isHeld) lock.release()
+            }
+            transferWakeLock = null
+        }
+    }
+
+    override fun onDestroy() {
+        setTransferWakeLock(false)
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -30,6 +52,7 @@ class TransferService : Service() {
         val max = intent?.getIntExtra(EXTRA_MAX, 0) ?: 0
         val progress = intent?.getIntExtra(EXTRA_PROGRESS, 0) ?: 0
         val complete = intent?.getBooleanExtra(EXTRA_COMPLETE, false) ?: false
+        val keepAwake = intent?.getBooleanExtra(EXTRA_KEEP_AWAKE, false) ?: false
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(Color.rgb(10, 77, 255))
@@ -73,12 +96,15 @@ class TransferService : Service() {
             return START_NOT_STICKY
         }
         if (complete) {
+            setTransferWakeLock(false)
             val showCompletion = intent?.getBooleanExtra(EXTRA_SHOW_COMPLETE, true) ?: true
             stopForeground(if (showCompletion) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
         }
+        setTransferWakeLock(keepAwake && !complete)
         return START_NOT_STICKY
         } catch (failure: Throwable) {
+            setTransferWakeLock(false)
             android.util.Log.w("TransferService", "Could not update transfer notification", failure)
             stopSelf(startId)
             return START_NOT_STICKY
@@ -95,6 +121,7 @@ class TransferService : Service() {
         private const val EXTRA_PROGRESS = "progress"
         private const val EXTRA_COMPLETE = "complete"
         private const val EXTRA_SHOW_COMPLETE = "show_complete"
+        private const val EXTRA_KEEP_AWAKE = "keep_awake"
 
         fun update(
             context: Context,
@@ -103,6 +130,7 @@ class TransferService : Service() {
             total: Long,
             complete: Boolean = false,
             showCompletionNotification: Boolean = true,
+            keepAwake: Boolean = false,
         ) {
             val safeTotal = total.coerceAtLeast(0L)
             val max = if (safeTotal > Int.MAX_VALUE) 1000 else safeTotal.toInt()
@@ -116,6 +144,7 @@ class TransferService : Service() {
                 .putExtra(EXTRA_PROGRESS, progress)
                 .putExtra(EXTRA_COMPLETE, complete)
                 .putExtra(EXTRA_SHOW_COMPLETE, showCompletionNotification)
+                .putExtra(EXTRA_KEEP_AWAKE, keepAwake)
             // Android 12+ may reject a foreground-service start when the app is no longer
             // eligible to start one from the background. Never let that platform exception
             // terminate the app while a transfer is finishing in the background.
