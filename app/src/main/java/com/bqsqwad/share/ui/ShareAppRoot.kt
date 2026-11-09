@@ -375,9 +375,13 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         }
                         composable("send") { ConnectPanel(nav, vm, "Send files", autoSendOnConnect = true) }
                         composable("scan") {
-                            QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
-                                val failure = vm.joinFromQr(payload)
-                                if (failure == null) {
+                            var joined by remember { mutableStateOf(false) }
+                            if (joined) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                                LaunchedEffect(Unit) {
+                                    delay(200L)
                                     val previousRoute = nav.previousBackStackEntry?.destination?.route
                                     val returnRoute = if (previousRoute == "send") "send" else "receive"
                                     if (!nav.popBackStack(returnRoute, inclusive = false)) {
@@ -387,7 +391,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                         }
                                     }
                                 }
-                                failure
+                            } else {
+                                QrScanner(expectedCode = vm.scanCodeCheck.value) { payload ->
+                                    val failure = runCatching { vm.joinFromQr(payload) }
+                                        .getOrElse { it.localizedMessage?.takeIf(String::isNotBlank)
+                                            ?: "Could not start the connection. Please scan again." }
+                                    if (failure == null) joined = true
+                                    failure
+                                }
                             }
                         }
                         composable("receive") { ConnectPanel(nav, vm, "Receive files", autoSendOnConnect = false) }

@@ -31,7 +31,6 @@ class TransferService : Service() {
         val complete = intent?.getBooleanExtra(EXTRA_COMPLETE, false) ?: false
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notify)
-            .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.brand_logo))
             .setColor(Color.rgb(10, 77, 255))
             .setColorized(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -48,8 +47,30 @@ class TransferService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(!complete)
             .setProgress(max, progress.coerceIn(0, max.coerceAtLeast(0)), max <= 0)
+        val largeIcon = runCatching {
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeResource(resources, R.drawable.brand_logo, options)
+        }.getOrNull()
+        if (largeIcon != null) builder.setLargeIcon(largeIcon)
         if (complete) builder.setProgress(0, 0, false)
-        startForeground(NOTIFICATION_ID, builder.build())
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= 29) {
+                androidx.core.app.ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    builder.build(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, builder.build())
+            }
+        }.onFailure {
+            android.util.Log.w("TransferService", "startForeground refused", it)
+        }.isSuccess
+        if (!started) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (complete) {
             val showCompletion = intent?.getBooleanExtra(EXTRA_SHOW_COMPLETE, true) ?: true
             stopForeground(if (showCompletion) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)

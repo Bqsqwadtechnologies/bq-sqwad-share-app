@@ -52,6 +52,7 @@
         </provider>
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
             android:theme="@style/Theme.BQSqwadShare">
             <intent-filter>
