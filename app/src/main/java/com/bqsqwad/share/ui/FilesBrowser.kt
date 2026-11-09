@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String = "apps", showCategoryTabs: Boolean = true, showSearch: Boolean = true, externalSearchQuery: String? = null) {
+fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String = "apps", showCategoryTabs: Boolean = true, showSearch: Boolean = true, externalSearchQuery: String? = null, onSelectionChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val history by vm.history.collectAsState()
@@ -101,6 +101,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     val selected = remember { mutableStateMapOf<String, Long>() }
     val selectedUris = remember { mutableStateMapOf<String, Uri>() }
     val selectedFiles = remember { mutableStateMapOf<String, List<File>>() }
+    LaunchedEffect(selected.size) { onSelectionChanged(selected.isNotEmpty()) }
     var shareDialog by remember { mutableStateOf(false) }
     var deleteReceivedItem by remember { mutableStateOf<TransferEntity?>(null) }
     var previewItem by remember { mutableStateOf<ShareMediaItem?>(null) }
