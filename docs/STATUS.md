@@ -19,7 +19,7 @@ The six-digit receive code is a nearby session identifier, not proof of device i
 - Pairing QR now emits v3 with P2P, app-owned local-only hotspot (AP), and existing hotspot/LAN (LAN) modes; v2 P2P payloads remain accepted.
 - Host setup selects an existing hotspot first, then Wi-Fi Direct, then Android LocalOnlyHotspot. AP/LAN use the same local TCP listener and do not add internet, cloud, WebRTC, or relay transport.
 - AP join uses Android's Wi-Fi prompt and attempts the gateway discovered from that network's default IPv4 route before the advertised host addresses.
-- Connectivity pre-flight guidance now covers Wi-Fi, Location services on older Android versions, Nearby permission, and an already-active hotspot. The Scan action checks Wi-Fi first, and a previous host hotspot/P2P group is released before joining another phone.
+- Connectivity pre-flight guidance covers Wi-Fi, Location services on Android 8–12, API-appropriate Nearby/Location permission wording, and an already-active hotspot. The Scan action checks Location and Wi-Fi before opening the camera; a previous host hotspot/P2P group is released before joining another phone. Refreshing a QR while the app owns a LocalOnlyHotspot reuses its SSID/password and keeps AP mode.
 - Debug workflow run 42539668707 passed all unit tests, Debug APK assembly, APK output verification, and artifact upload on commit `a8a6ef5`. Artifact `bq-sqwad-share-debug-apk` (40.4 MB) is available from the run page through 23 November 2026.
 - Physical-device QR, hotspot, Wi-Fi Direct, and 200 MB transfer tests remain outstanding; no adb crash dump has been supplied, so the original device crash root cause is not yet proven.
 
@@ -48,7 +48,7 @@ The `signaling/` directory is retained as a historical/future experiment only. I
 
 ## Known verification gaps
 
-- The latest source commit has not yet completed a fresh Debug build, Release build, and full test run.
+- The latest Debug build and all unit tests passed on commit `a8a6ef5`; a signed Release build and signature verification remain outstanding.
 - Two-device transfer, interruption/reconnect, cancellation, simultaneous multi-file send, low-storage behaviour, and API-level permission handling still require real-device tests.
 - Private Vault requires strong-biometric device testing, including cancellation, lockout, and biometric-enrolment changes.
 - The local browser bridge needs same-Wi-Fi/hotspot testing from Android, iOS Safari, and desktop browsers.

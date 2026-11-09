@@ -1,6 +1,6 @@
 # BQ Sqwad Share — technical verification report
 
-Updated: 7 November 2026  
+Updated: 9 November 2026  
 Current branch: `main`  
 Current app source commit at report time: `a8a6ef5fe47749c796e9a603d5437551e65947db`  
 Build environment: GitHub Actions, JDK 17, Android SDK 36
@@ -9,7 +9,7 @@ Build environment: GitHub Actions, JDK 17, Android SDK 36
 
 | Debug APK + all unit tests | `a8a6ef5fe47749c796e9a603d5437551e65947db` · run [42539668707](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42539668707) | Success | `./gradlew test --continue --stacktrace`, `:app:assembleDebug`, APK output verification, and artifact upload all passed. Artifact `bq-sqwad-share-debug-apk`, 40.4 MB, SHA-256 `3f290ea9c4710cfe9c856173d83abff1f722389e4586aca2fa00e26729709753`, expires 23 November 2026. |
 
-| Debug APK + unit tests | `48c86940029bcca08f229e1066b1aafea0cd32ae` · run [42538619747](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42538619747) | Success | Tests and Debug APK assembly passed on the v3/AP/LAN transport and ViewModel source at that commit. Later pre-flight/service-hardening changes require a new run. |
+| Debug APK + unit tests | `48c86940029bcca08f229e1066b1aafea0cd32ae` · run [42538619747](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42538619747) | Success | Earlier successful build; later pre-flight and service-hardening changes were verified by run 42539668707. |
 
 | Check | Commit / run | Result | Interpretation |
 |---|---|---|---|
@@ -18,7 +18,6 @@ Build environment: GitHub Actions, JDK 17, Android SDK 36
 | Release APK/AAB compile | Same Release run | Failed | Kotlin compilation stopped before APK/AAB creation. |
 | Keystore decode | Same Release run | Success | The Actions secret was present and decoded to a non-empty temporary keystore file. |
 | Release signing configuration validation | Same Release run | Success | Gradle reached `validateSigningRelease`; this does not prove a final artifact was signed. |
-| Current main build/test | `033d04d36877c03f9a5e5407ee0548a79ca3e656` | Not yet run | The fixes made after the failed Release run still need a fresh workflow execution. |
 
 ### Compile errors found in the failed Release run
 
@@ -28,7 +27,7 @@ The failed run reported unresolved references in:
 - `MediaLibraryScreen.kt`: Dialog APIs were imported from the wrong package.
 - `ShareAppRoot.kt`: AdMob consent state was referenced outside the relevant composable scope, the clipboard action used an outdated ViewModel method, and a stale rewarded-ad method name remained.
 
-Those source issues have since been addressed on `main`. They have **not** yet been confirmed by a fresh build. Do not mark the build as passing until the new workflow run succeeds.
+Those source issues have since been addressed. The later Debug workflow run 42539668707 passed all unit tests, Debug APK assembly, output verification, and artifact upload on app source commit `a8a6ef5`. This does not convert the older Release failure into a successful Release build.
 
 ## Current Actions configuration
 
@@ -56,7 +55,6 @@ Those source issues have since been addressed on `main`. They have **not** yet b
 ## Release blockers
 
 - The latest Debug build and tests passed; a fresh signed Release build and signature verification are still required.
-- A fresh signed Release APK/AAB build and signature verification are required.
 - Real-device transfer, Vault, browser, permissions, ads, and accessibility tests are required.
 - Privacy Policy and Terms public URLs must be verified, and legal/Data Safety declarations must be reconciled with actual SDK and app behaviour.
 - Google Play Console declarations, store listing, target audience, and final upload acceptance must be completed by the account owner.
