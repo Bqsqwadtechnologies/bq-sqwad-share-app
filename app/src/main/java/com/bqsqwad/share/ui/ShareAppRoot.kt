@@ -1113,8 +1113,14 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             }
         }
         when {
+            autoSendOnConnect && !locationIsEnabled -> {
+                Text("Turn on Location using the control above to display your unique connection QR code.")
+            }
+            !autoSendOnConnect && (!wifiIsEnabled || !locationIsEnabled) -> {
+                Text("Turn on Wi-Fi and Location using the controls above before opening the scanner.")
+            }
             !permissionsOk -> {
-                Text("Allow Nearby devices so BQ Sqwad Share can discover and connect to the other phone for local transfers.")
+                Text("Android requires Nearby devices access so BQ Sqwad Share can establish the local phone-to-phone connection.")
                 Button(onClick = {
                     val missing = AppPermissions.missingConnection(context)
                     if (missing.isNotEmpty()) permissionLauncher.launch(missing) else permissionsOk = true
