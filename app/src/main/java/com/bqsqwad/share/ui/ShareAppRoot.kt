@@ -717,6 +717,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val transferHistory by vm.history.collectAsState()
     val connectedPeers by vm.connectedPeerIds.collectAsState()
     val incomingCount by vm.incomingTransferCount.collectAsState()
+    val queuedHomeUris by vm.pendingUris.collectAsState()
+    val queuedHomeFiles by vm.pendingLocalFiles.collectAsState()
     val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
     val outgoingCount = activeOutgoing.size
     val remainingSendBytes = activeOutgoing.sumOf { (it.bytes - it.bytesDone).coerceAtLeast(0L) }
@@ -931,7 +933,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             incomingCount = incomingCount,
             onSend = { nav.navigate("send") { launchSingleTop = true } },
             onReceive = { nav.navigate("receive") { launchSingleTop = true } },
-            visible = selectedApps.isEmpty(),
+            visible = selectedApps.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
         )
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
@@ -989,9 +991,12 @@ private fun HomeConnectionDock(
 private fun TransferPulseStatus(remainingSendBytes: Long, outgoingCount: Int, incomingCount: Int) {
     val transition = rememberInfiniteTransition(label = "transfer-pulse")
     val pulse by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(950), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse),
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            tween(1_050, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
         label = "transfer-pulse-scale",
     )
     Row(
@@ -999,7 +1004,12 @@ private fun TransferPulseStatus(remainingSendBytes: Long, outgoingCount: Int, in
         horizontalArrangement = Arrangement.spacedBy(28.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TransferGlowCircle(Modifier.weight(1f), MediaRepository.formatBytes(remainingSendBytes), "Remaining to send", pulse)
+        TransferGlowCircle(
+            Modifier.weight(1f),
+            MediaRepository.formatBytes(remainingSendBytes),
+            if (outgoingCount == 1) "1 file left" else "$outgoingCount files left",
+            pulse,
+        )
         TransferGlowCircle(Modifier.weight(1f), incomingCount.toString(), "Receiving", pulse)
     }
 }
@@ -1008,21 +1018,23 @@ private fun TransferPulseStatus(remainingSendBytes: Long, outgoingCount: Int, in
 private fun TransferGlowCircle(modifier: Modifier, value: String, label: String, pulse: Float) {
     Box(modifier.height(78.dp), contentAlignment = Alignment.Center) {
         val primary = MaterialTheme.colorScheme.primary
+        // Three complete blue rings create the soft, layered glow requested for active transfers.
+        // This composable only exists while a send or receive is active, so the pulse stops on completion.
         androidx.compose.material3.CircularProgressIndicator(
-            progress = { 0.78f },
-            modifier = Modifier.size(74.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.20f },
+            progress = { 1f },
+            modifier = Modifier.size(78.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.16f },
             color = primary,
-            strokeWidth = 2.dp,
+            strokeWidth = 3.dp,
         )
         androidx.compose.material3.CircularProgressIndicator(
-            progress = { 0.62f },
-            modifier = Modifier.size(64.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.38f },
+            progress = { 1f },
+            modifier = Modifier.size(68.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.34f },
             color = primary,
-            strokeWidth = 2.dp,
+            strokeWidth = 2.5.dp,
         )
         androidx.compose.material3.CircularProgressIndicator(
-            progress = { 0.88f },
-            modifier = Modifier.size(54.dp).graphicsLayer { scaleX = pulse; scaleY = pulse },
+            progress = { 1f },
+            modifier = Modifier.size(58.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.88f },
             color = primary,
             strokeWidth = 2.5.dp,
         )
@@ -1182,8 +1194,9 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     }
     LaunchedEffect(secureReady, autoSendOnConnect) {
         if (secureReady && nav.currentBackStackEntry?.destination?.route in setOf("send", "receive")) {
-            // Allow the paired-phone animation to finish before returning both devices to Home.
-            delay(1_800L)
+            // Hold the completed phone-to-phone convergence animation briefly on BOTH devices,
+            // then return to the swipeable Home library with the connection still active.
+            delay(2_400L)
             nav.navigate("home") {
                 popUpTo("home") { inclusive = false }
                 launchSingleTop = true
