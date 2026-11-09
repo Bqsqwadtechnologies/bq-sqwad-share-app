@@ -1225,7 +1225,6 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
 }
 
 @Composable
-@Composable
 private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
     var tab by remember { mutableStateOf("files") }
