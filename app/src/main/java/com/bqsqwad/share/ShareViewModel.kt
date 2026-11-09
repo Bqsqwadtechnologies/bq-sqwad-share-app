@@ -298,11 +298,17 @@ class ShareViewModel @Inject constructor(
             hostBusy.value = true
             try {
                 val oldIps = wifiDirect.localIpv4Candidates()
-                val plan = if (wifiDirect.isHotspotActive()) {
-                    wifiDirect.startServerOnly()
-                    HostPlan(LinkMode.LAN, "", "", "")
-                } else {
-                    runCatching {
+                val ownedHotspot = localHotspot.currentCredentials()
+                val plan = when {
+                    ownedHotspot != null -> {
+                        wifiDirect.startServerOnly()
+                        HostPlan(LinkMode.AP, ownedHotspot.ssid, ownedHotspot.passphrase, "")
+                    }
+                    wifiDirect.isHotspotActive() -> {
+                        wifiDirect.startServerOnly()
+                        HostPlan(LinkMode.LAN, "", "", "")
+                    }
+                    else -> runCatching {
                         val credentials = wifiDirect.startHost()
                         HostPlan(LinkMode.P2P, credentials.ssid, credentials.passphrase, credentials.deviceAddress)
                     }.getOrElse { p2pFailure ->
