@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bqsqwad.share.common.SessionCrypto
+import com.bqsqwad.share.common.LinkMode
 import com.bqsqwad.share.common.PairingPayload
 import com.bqsqwad.share.common.SecureSessionCipher
 import com.bqsqwad.share.common.TransferProtocol
@@ -20,6 +21,7 @@ import com.bqsqwad.share.common.ResumableFileReceiver
 import com.bqsqwad.share.common.folderFor
 import com.bqsqwad.share.common.kindForMime
 import com.bqsqwad.share.data.WifiDirectTransport
+import com.bqsqwad.share.data.LocalHotspotHost
 import com.bqsqwad.share.data.SettingsStore
 import com.bqsqwad.share.data.UserSettings
 import com.bqsqwad.share.data.TransferDao
@@ -52,6 +54,8 @@ import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
+private data class HostPlan(val mode: LinkMode, val ssid: String, val passphrase: String, val mac: String)
+
 private data class OutgoingShareFile(val file: File, val mime: String, val bytes: Long, val displayName: String)
 
 private class TransferRejectedException(message: String) : Exception(message)
@@ -70,6 +74,7 @@ class ShareViewModel @Inject constructor(
     private val dao: TransferDao,
     private val store: SettingsStore,
     val wifiDirect: WifiDirectTransport,
+    private val localHotspot: LocalHotspotHost,
 ) : ViewModel() {
     val wifiDirectActionError = MutableStateFlow<String?>(null)
 
