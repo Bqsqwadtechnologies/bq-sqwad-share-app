@@ -375,13 +375,13 @@ class ShareViewModel @Inject constructor(
             try {
                 val connected = wifiDirect.join(
                     WifiDirectTransport.JoinTarget(
-                        payload.ssid, payload.passphrase, payload.hostMac, payload.hostIps, payload.port,
+                        payload.ssid, payload.passphrase, payload.hostMac, payload.hostIps, payload.port, payload.mode,
                     ),
                 )
                 if (!connected) {
                     incomingTransferMessage.value = wifiDirect.error.value ?: "Could not connect. Scan the current QR again."
                 } else if (transferServiceActive.compareAndSet(false, true)) {
-                    TransferService.update(context, "Connected", 0L, 0L, complete = false)
+                    runCatching { TransferService.update(context, "Connected", 0L, 0L, complete = false) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -410,6 +410,7 @@ class ShareViewModel @Inject constructor(
             chatMessages.value = emptyList()
             secureWifiCipher.set(null)
             wifiDirect.removeGroup()
+            localHotspot.stop()
             updateTransferServiceIfIdle()
         }
     }
@@ -426,6 +427,7 @@ class ShareViewModel @Inject constructor(
         secureWifiCipher.set(null)
         scannedReceiveCode.value = ""
         wifiDirect.removeGroup()
+        localHotspot.stop()
         receiveExpiresAt.value = 0L
         chatSessionReady.value = false
         sessionWasAuthenticated.set(false)
@@ -917,7 +919,9 @@ class ShareViewModel @Inject constructor(
             incomingTransferMimes.isEmpty() &&
             receiveExpiresAt.value == 0L
         if (idle && transferServiceActive.compareAndSet(true, false)) {
-            TransferService.update(context, "Transfers complete", 0L, 0L, complete = true, showCompletionNotification = settingsState.value.notifications)
+            runCatching {
+                TransferService.update(context, "Transfers complete", 0L, 0L, complete = true, showCompletionNotification = settingsState.value.notifications)
+            }
         }
     }
 
