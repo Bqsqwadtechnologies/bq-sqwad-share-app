@@ -984,6 +984,16 @@ class ShareViewModel @Inject constructor(
                     acknowledgedBytes = offset
                     if (offset - lastPersistedOffset >= PROGRESS_PERSIST_INTERVAL_BYTES || offset == source.length()) {
                         dao.update(row.copy(status = "SENDING", bytesDone = offset))
+                        runCatching {
+                            TransferService.update(
+                                context,
+                                "Sending ${row.displayName}",
+                                offset,
+                                source.length(),
+                                complete = false,
+                                keepAwake = true,
+                            )
+                        }
                         lastPersistedOffset = offset
                     }
                 }
