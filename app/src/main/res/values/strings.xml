@@ -33,11 +33,7 @@
     <string name="cleaner">Storage cleaner</string>
     <string name="favorites">Favorites</string>
     <string name="more_apps">More from BQ Sqwad Technologies</string>
-    <string name="age_title">BQ Sqwad Share is for ages 13 and up</string>
-    <string name="age_body">We do not direct this app at children. Confirm you are 13 or older to continue. Files never leave the phones you connect.</string>
-    <string name="age_confirm">I am 13 or older</string>
     <string name="perm_title">Permissions we ask for</string>
-    <string name="perm_body">Wi-Fi Direct finds compatible phones nearby for local encrypted transfers. Camera is only for scanning a pairing QR code. Notifications tell you when a transfer finishes. We ask only when you use that feature.</string>
     <string name="continue_label">Continue</string>
     <string name="privacy_note">Transfers stay between devices. We never upload your files to a BQ Sqwad server.</string>
     <string name="ad_free">Watch a short video for 24 hours without ads</string>
