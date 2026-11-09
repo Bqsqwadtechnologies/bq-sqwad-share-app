@@ -85,12 +85,13 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, initialSearchQuery: String = "", activePage: Boolean = true, nav: NavHostController? = null, vm: ShareViewModel? = null) {
+fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, initialSearchQuery: String = "", activePage: Boolean = true, nav: NavHostController? = null, vm: ShareViewModel? = null, onSelectionChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     var kind by remember { mutableStateOf(initialKind.takeIf { it == "photos" || it == "videos" || it == "music" } ?: "music") }
     var selectedPhoto by remember { mutableStateOf<ShareMediaItem?>(null) }
     var videoFullScreen by remember { mutableStateOf(false) }
     val selectedMediaKeys = remember { mutableStateListOf<String>() }
+    LaunchedEffect(selectedMediaKeys.size) { onSelectionChanged(selectedMediaKeys.isNotEmpty()) }
     var media by remember { mutableStateOf<List<ShareMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(false) }
