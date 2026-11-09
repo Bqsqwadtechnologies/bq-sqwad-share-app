@@ -18,6 +18,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 class LocalHotspotHost @Inject constructor(@ApplicationContext context: Context) {
     private val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     @Volatile private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
+    @Volatile private var activeCredentials: Credentials? = null
     data class Credentials(val ssid: String, val passphrase: String)
 
     @SuppressLint("MissingPermission")
@@ -33,10 +34,14 @@ class LocalHotspotHost @Inject constructor(@ApplicationContext context: Context)
                         return
                     }
                     reservation = value
+                    activeCredentials = credentials
                     runCatching { continuation.resume(credentials) }
                         .onFailure { stop() }
                 }
-                override fun onStopped() { reservation = null }
+                override fun onStopped() {
+                    reservation = null
+                    activeCredentials = null
+                }
                 override fun onFailed(reason: Int) {
                     if (continuation.isActive) runCatching {
                         continuation.resumeWithException(IllegalStateException(describe(reason)))
@@ -49,7 +54,13 @@ class LocalHotspotHost @Inject constructor(@ApplicationContext context: Context)
         continuation.invokeOnCancellation { stop() }
     }
 
-    fun stop() { runCatching { reservation?.close() }; reservation = null }
+    fun currentCredentials(): Credentials? = activeCredentials
+
+    fun stop() {
+        runCatching { reservation?.close() }
+        reservation = null
+        activeCredentials = null
+    }
 
     @Suppress("DEPRECATION")
     private fun read(value: WifiManager.LocalOnlyHotspotReservation): Credentials =
