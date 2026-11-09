@@ -24,15 +24,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -912,6 +915,28 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
 
 
 @Composable
+private fun PairingPhone(expression: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.size(width = 68.dp, height = 112.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.width(22.dp).height(3.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(2.dp)))
+            Spacer(Modifier.height(12.dp))
+            Text(expression, fontSize = 25.sp)
+            Spacer(Modifier.height(7.dp))
+            Text("•••", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun PairingAnimation(connected: Boolean, failed: Boolean) {
     val transition = rememberInfiniteTransition(label = "pairing-devices")
     val shake by transition.animateFloat(
@@ -929,9 +954,15 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text("📱", modifier = Modifier.offset(x = left).graphicsLayer { rotationZ = if (connected || failed) 0f else shake }, fontSize = 44.sp)
+                PairingPhone(
+                    expression = if (failed) "😟" else if (connected) "😊" else "😐",
+                    modifier = Modifier.offset(x = left).graphicsLayer { rotationZ = if (connected || failed) 0f else shake },
+                )
                 Spacer(Modifier.width(24.dp))
-                Text("📱", modifier = Modifier.offset(x = right).graphicsLayer { rotationZ = if (connected || failed) 0f else -shake }, fontSize = 44.sp)
+                PairingPhone(
+                    expression = if (failed) "😫" else if (connected) "😊" else "😐",
+                    modifier = Modifier.offset(x = right).graphicsLayer { rotationZ = if (connected || failed) 0f else -shake },
+                )
             }
             when {
                 connected -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
