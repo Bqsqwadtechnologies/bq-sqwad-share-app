@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -121,6 +122,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.fragment.app.FragmentActivity
 import com.bqsqwad.share.vault.PrivateVaultScreen
@@ -918,10 +920,8 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
         animationSpec = infiniteRepeatable(tween(durationMillis = 110)),
         label = "pairing-shake",
     )
-    val leftTarget = if (connected) 0.dp else if (failed) (-28).dp else (-12).dp
-    val rightTarget = if (connected) 0.dp else if (failed) 28.dp else 12.dp
-    val left by animateDpAsState(leftTarget, label = "left-device")
-    val right by animateDpAsState(rightTarget, label = "right-device")
+    val left by animateDpAsState(if (connected) 0.dp else if (failed) (-32).dp else (-20 + shake * 2).dp, label = "left-device")
+    val right by animateDpAsState(if (connected) 0.dp else if (failed) 32.dp else (20 - shake * 2).dp, label = "right-device")
     Card(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 12.dp),
