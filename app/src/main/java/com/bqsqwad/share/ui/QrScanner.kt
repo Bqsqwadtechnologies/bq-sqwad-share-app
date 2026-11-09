@@ -10,6 +10,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -249,7 +250,9 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
         }
         ScanFrame(Modifier.align(Alignment.Center).size(QR_SIZE))
         Row(
-            Modifier.align(Alignment.TopEnd).padding(12.dp),
+            Modifier.align(Alignment.TopCenter).padding(top = 20.dp)
+                .background(androidx.compose.ui.graphics.Color(0xFF1565C0), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
@@ -264,7 +267,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                 Icon(
                     if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
                     contentDescription = if (torchEnabled) "Turn torch off" else "Turn torch on",
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = androidx.compose.ui.graphics.Color.White,
                 )
             }
         }
