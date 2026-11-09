@@ -18,6 +18,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Image
@@ -48,6 +54,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
@@ -248,7 +255,6 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             Text("SHARE", style = MaterialTheme.typography.labelLarge)
                             listOf(
                                 "Send" to "send",
-                                "Scan QR" to "scan",
                                 "Receive" to "receive",
                                 "Bluetooth" to "bluetooth",
                                 "Contacts" to "contacts",
@@ -406,7 +412,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         composable("bluetooth") { BluetoothTransferScreen(vm) }
                         composable("contacts") { ContactTransferScreen(nav, vm) }
                         composable("picker") { Picker(nav, vm, ads, adFree) }
-                        composable("history") { History(vm, ads, adFree) }
+                        composable("history") { History(nav, vm, ads, adFree) }
                         composable("library/{section}") { entry ->
                             val section = entry.arguments?.getString("section").orEmpty()
                             val unit = if (section == "apps") AdUnits.APPS_NATIVE else AdUnits.FILES_NATIVE
@@ -902,6 +908,43 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     }
 
 
+
+@Composable
+private fun PairingAnimation(connected: Boolean, failed: Boolean) {
+    val transition = rememberInfiniteTransition(label = "pairing-devices")
+    val shake by transition.animateFloat(
+        initialValue = -3.5f,
+        targetValue = 3.5f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 110)),
+        label = "pairing-shake",
+    )
+    val leftTarget = if (connected) 0.dp else if (failed) (-28).dp else (-12).dp
+    val rightTarget = if (connected) 0.dp else if (failed) 28.dp else 12.dp
+    val left by animateDpAsState(leftTarget, label = "left-device")
+    val right by animateDpAsState(rightTarget, label = "right-device")
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text("📱", modifier = Modifier.offset(x = left).graphicsLayer { rotationZ = if (connected || failed) 0f else shake }, fontSize = 44.sp)
+                Spacer(Modifier.width(24.dp))
+                Text("📱", modifier = Modifier.offset(x = right).graphicsLayer { rotationZ = if (connected || failed) 0f else -shake }, fontSize = 44.sp)
+            }
+            when {
+                connected -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Connected successfully", color = MaterialTheme.colorScheme.primary)
+                }
+                failed -> Text("😟   😫", style = MaterialTheme.typography.headlineMedium)
+                else -> Text("🤝  Pairing devices…", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
 private fun nearbyPermissionGranted(context: Context): Boolean = runCatching {
     val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
         android.Manifest.permission.NEARBY_WIFI_DEVICES
@@ -975,8 +1018,8 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     }
 
     // Only the Send screen advertises a session. Receive must never create a competing host.
-    LaunchedEffect(permissionsOk, autoSendOnConnect) {
-        if (autoSendOnConnect && permissionsOk && scanned.isBlank() && !secureReady && !joinBusy &&
+    LaunchedEffect(permissionsOk, locationIsEnabled, autoSendOnConnect) {
+        if (autoSendOnConnect && permissionsOk && locationIsEnabled && scanned.isBlank() && !secureReady && !joinBusy &&
             (qr.isBlank() || expiresAt <= System.currentTimeMillis())
         ) vm.startSendSession()
     }
@@ -1027,7 +1070,14 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                             }
                             SettingsAction.NONE -> Unit
                         }
-                    }) { Text("Settings") }
+                    }) {
+                        Text(when (advice.action) {
+                            SettingsAction.WIFI -> "Turn on Wi-Fi"
+                            SettingsAction.LOCATION -> "Turn on Location"
+                            SettingsAction.APP_PERMISSIONS -> "Allow nearby devices"
+                            SettingsAction.NONE -> "Settings"
+                        })
+                    }
                 }
             }
         }
@@ -1041,15 +1091,38 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Settings") }
             }
             secureReady -> {
+                PairingAnimation(connected = true, failed = false)
                 Text("Connected securely", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Send, contentDescription = null)
-                    Text("Choose files to send")
+                if (autoSendOnConnect) {
+                    Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Send, contentDescription = null)
+                        Text("Choose files to send")
+                    }
+                } else {
+                    Text("Connected. Waiting for the sender to begin transferring files.")
                 }
                 OutlinedButton(onClick = { vm.stopReceiveSession() }, modifier = Modifier.fillMaxWidth()) { Text("Disconnect") }
             }
+            scanned.isNotBlank() -> {
+                val failed = !joinBusy && !secureReady && message.isNotBlank()
+                PairingAnimation(connected = false, failed = failed)
+                Text(
+                    if (failed) "Connection failed" else joinStatus.ifBlank { "Connecting to the other phone…" },
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (failed) {
+                    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = {
+                        vm.stopReceiveSession()
+                        nav.navigate("scan") { launchSingleTop = true }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+                } else {
+                    Text("Keep both phones close while they securely pair.")
+                }
+            }
             joinBusy -> {
-                CircularProgressIndicator()
+                PairingAnimation(connected = false, failed = false)
                 Text(joinStatus.ifBlank { "Connecting..." })
             }
             qr.isNotBlank() && autoSendOnConnect -> {
@@ -1112,32 +1185,37 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             }
             else -> {
                 if (autoSendOnConnect) {
-                    Text("Preparing your secure connection...")
-                    Button(onClick = { vm.startSendSession() }) { Text("Generate connection QR") }
+                    if (!locationIsEnabled) {
+                        Text("Turn on your phone's Location toggle to prepare your connection, just like nearby sharing apps.")
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
+                            Text("Turn on Location")
+                        }
+                    } else {
+                        Text("Preparing your unique connection QR code…")
+                        Button(onClick = { vm.startSendSession() }, enabled = permissionsOk && !hostBusy) {
+                            Text("Generate connection QR")
+                        }
+                    }
                 } else {
                     Text("Ready to receive files")
-                    Text("Scan the QR code shown on the sender's phone. You can also use the sender's connection code after code-based local discovery is added.")
-                    Button(
-                        onClick = {
-                            if (android.os.Build.VERSION.SDK_INT <= 32 && !locationIsEnabled) {
-                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                            } else if (!wifiIsEnabled) {
-                                context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                            } else nav.navigate("scan")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-                        Text("Scan sender's QR code")
+                    Text("Turn on Wi-Fi and Location, then scan the QR code displayed on the sending phone.")
+                    if (!wifiIsEnabled) {
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Turn on Wi-Fi")
+                        }
+                    }
+                    if (!locationIsEnabled) {
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Turn on Location")
+                        }
+                    }
+                    if (wifiIsEnabled && locationIsEnabled && permissionsOk) {
+                        Button(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                            Text("Open QR scanner")
+                        }
                     }
                 }
-            }
-        }
-        if (android.os.Build.VERSION.SDK_INT <= 32 && qr.isBlank() && !hostBusy) WifiConnectionControls()
-        if (autoSendOnConnect && permissionsOk && !secureReady && !joinBusy) {
-            OutlinedButton(onClick = { Toast.makeText(context, "Show this QR code to the receiving phone.", Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-                Text("Share this connection QR")
             }
         }
         (message.takeIf { it.isNotBlank() } ?: wifiError)?.let {
@@ -1247,7 +1325,7 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
 }
 
 @Composable
-private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
+private fun History(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
     val history by vm.history.collectAsState()
     val connected by vm.connectedPeerIds.collectAsState()
@@ -1263,6 +1341,12 @@ private fun History(vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
                         Text("Transfer activity", style = MaterialTheme.typography.titleMedium)
                         Text("$activeCount transferring · $queuedCount queued · $waitingCount waiting to retry")
                         Text("Files are queued and sent one at a time to keep the direct connection reliable.", style = MaterialTheme.typography.bodySmall)
+                        if (connected.isNotEmpty()) {
+                            OutlinedButton(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                                Text("Send more files")
+                            }
+                        }
                     }
                 }
             }
