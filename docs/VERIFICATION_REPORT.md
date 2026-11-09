@@ -8,6 +8,7 @@ Build environment: GitHub Actions, JDK 17, Android SDK 36
 ## Automated evidence
 
 | Debug APK + all unit tests | `a8a6ef5fe47749c796e9a603d5437551e65947db` · run [42539668707](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42539668707) | Success | `./gradlew test --continue --stacktrace`, `:app:assembleDebug`, APK output verification, and artifact upload all passed. Artifact `bq-sqwad-share-debug-apk`, 40.4 MB, SHA-256 `3f290ea9c4710cfe9c856173d83abff1f722389e4586aca2fa00e26729709753`, expires 23 November 2026. |
+| Documentation follow-up build | `19e6f2755a066319fb78c6ac2ce848c187054761` · run [42540003540](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42540003540) | Success | Documentation-only commit; all unit tests, Debug APK assembly, output verification, and artifact upload passed again. |
 
 | Debug APK + unit tests | `48c86940029bcca08f229e1066b1aafea0cd32ae` · run [42538619747](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42538619747) | Success | Earlier successful build; later pre-flight and service-hardening changes were verified by run 42539668707. |
 
@@ -36,6 +37,21 @@ Those source issues have since been addressed. The later Debug workflow run 4253
 - Release signing requires `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Never put these values in source control or chat.
 - Release packaging is configured to fail if the private signing credentials are missing.
 - The failed run produced no APK/AAB artifact, so no artifact-signature verification has yet been performed.
+
+## Requested QR and hotspot acceptance checks
+
+These checks require physical Android devices. They were not run by GitHub Actions because this session has no attached handset or adb device access. Source and unit-test coverage are not treated as device acceptance.
+
+| # | Requested check | Status | Reason / evidence |
+|---|---|---|---|
+| 1 | Host Wi-Fi ON/hotspot OFF; second phone scans and connects using P2P or AP | Not run | Requires two physical phones and camera/Wi-Fi Direct or Wi-Fi Network Specifier interaction. |
+| 2 | Host's existing hotspot ON; receiver joins it manually and scans (LAN mode) | Not run | Requires two phones and an actual tethering hotspot. |
+| 3 | Receiver Wi-Fi ON but not joined to host hotspot; show the join-hotspot message without closing | Not run | The LAN path returns the explicit join-hotspot message in source; the UI state and no-crash behaviour need a device test. |
+| 4 | Deny camera permission, open Scan, and confirm permission UI remains stable | Not run | Runtime camera permission denial/retry needs Android system UI on a device. |
+| 5 | Deny Nearby devices permission and confirm a clear message/no crash | Not run | Runtime permission denial/retry needs Android 13+ system UI on a device. |
+| 6 | Expired, random, and v2 QR; scanner remains alive and Retry works | Partial | Parser unit tests cover expired, foreign/random, and v2 QR. Scanner lifecycle, retry, and camera behaviour still need a device test. |
+| 7 | Rotate and background the phone during join without a crash | Not run | Requires real Activity, camera, Wi-Fi prompt, and process lifecycle interaction. |
+| 8 | Transfer a 200 MB file in each working mode and verify progress/completion | Not run | Requires two devices and actual P2P, AP, and LAN transfers; no throughput or completion claim is made. |
 
 ## Required real-device verification
 
