@@ -15,7 +15,12 @@ data class ConnectivityAdvice(val message: String, val action: SettingsAction = 
 object ConnectivityAdvisor {
     fun evaluate(state: ConnectivitySnapshot, role: ConnectionRole): List<ConnectivityAdvice> = buildList {
         if (!state.nearbyPermissionGranted) {
-            add(ConnectivityAdvice("Allow Nearby devices permission to connect phones locally.", SettingsAction.APP_PERMISSIONS))
+            val message = if (state.apiLevel >= 33) {
+                "Allow Nearby devices permission to connect phones locally."
+            } else {
+                "Allow Location permission to connect phones locally."
+            }
+            add(ConnectivityAdvice(message, SettingsAction.APP_PERMISSIONS))
         }
         if (state.apiLevel < 33 && !state.locationEnabled) {
             add(ConnectivityAdvice("Turn Location ON (Android needs it for nearby Wi-Fi).", SettingsAction.LOCATION))
