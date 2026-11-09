@@ -314,6 +314,11 @@ class WifiDirectTransport @Inject constructor(
             .distinct().take(3)
     }.getOrDefault(emptyList())
 
+    private fun isWifiEnabled(): Boolean = runCatching {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wifi.isWifiEnabled
+    }.getOrDefault(false)
+
     private fun isOnWifiLan(): Boolean = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
@@ -405,6 +410,10 @@ class WifiDirectTransport @Inject constructor(
     suspend fun join(target: JoinTarget): Boolean = withContext(Dispatchers.IO) {
         _error.value = null
         _joinStatus.value = ""
+        if (!isWifiEnabled()) {
+            _error.value = "Turn Wi-Fi ON on this phone to join."
+            return@withContext false
+        }
         if (target.hostIps.isNotEmpty() && isOnWifiLan()) {
             _joinStatus.value = "Connecting over the shared Wi-Fi..."
             if (target.hostIps.any { connectClientSocket(it, target.port, null, 1_500) }) {

@@ -5,6 +5,11 @@ import android.app.Activity
 import android.content.Context
 import android.location.LocationManager
 import android.net.wifi.WifiManager
+import android.provider.Settings
+import com.bqsqwad.share.common.ConnectivityAdvisor
+import com.bqsqwad.share.common.ConnectivitySnapshot
+import com.bqsqwad.share.common.ConnectionRole
+import com.bqsqwad.share.common.SettingsAction
 import android.content.Intent
 import android.content.ComponentName
 import android.net.Uri
@@ -916,6 +921,17 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
         // overlays app icons or blocks the Home page from opening.
     }
 
+
+private fun wifiEnabled(context: Context): Boolean = runCatching {
+    (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
+}.getOrDefault(false)
+
+private fun locationServicesEnabled(context: Context): Boolean = runCatching {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    if (android.os.Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled
+    else manager.isProviderEnabled(LocationManager.GPS_PROVIDER) || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+}.getOrDefault(false)
+
 @Composable
 private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: String, autoSendOnConnect: Boolean) {
     val context = LocalContext.current
@@ -934,11 +950,31 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     val queuedFiles by vm.pendingLocalFiles.collectAsState()
     val autoSend by vm.autoSendPending.collectAsState()
     var permissionsOk by remember { mutableStateOf(AppPermissions.coreGranted(context)) }
+    var wifiIsEnabled by remember { mutableStateOf(wifiEnabled(context)) }
+    var locationIsEnabled by remember { mutableStateOf(locationServicesEnabled(context)) }
+    var hotspotIsActive by remember { mutableStateOf(vm.wifiDirect.isHotspotActive()) }
     var remainingSeconds by remember { mutableStateOf(0L) }
+    val connectivityAdvice = remember(wifiIsEnabled, locationIsEnabled, hotspotIsActive, permissionsOk) {
+        ConnectivityAdvisor.evaluate(
+            ConnectivitySnapshot(
+                android.os.Build.VERSION.SDK_INT,
+                wifiIsEnabled,
+                hotspotIsActive,
+                locationIsEnabled,
+                permissionsOk,
+            ),
+            ConnectionRole.HOST,
+        )
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) permissionsOk = AppPermissions.coreGranted(context)
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                permissionsOk = AppPermissions.coreGranted(context)
+                wifiIsEnabled = wifiEnabled(context)
+                locationIsEnabled = locationServicesEnabled(context)
+                hotspotIsActive = vm.wifiDirect.isHotspotActive()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -981,6 +1017,28 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
+        connectivityAdvice.forEach { advice ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(advice.message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                if (advice.action != SettingsAction.NONE) {
+                    Button(onClick = {
+                        when (advice.action) {
+                            SettingsAction.WIFI -> context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                            SettingsAction.LOCATION -> context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            SettingsAction.APP_PERMISSIONS -> {
+                                val missing = AppPermissions.missingCore(context)
+                                if (missing.isNotEmpty()) permissionLauncher.launch(missing)
+                            }
+                            SettingsAction.NONE -> Unit
+                        }
+                    }) { Text("Settings") }
+                }
+            }
+        }
         when {
             !permissionsOk -> {
                 Text("Allow Camera and Nearby devices so the two phones can connect without internet.")

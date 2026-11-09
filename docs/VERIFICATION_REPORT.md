@@ -7,6 +7,8 @@ Build environment: GitHub Actions, JDK 17, Android SDK 36
 
 ## Automated evidence
 
+| Debug APK + unit tests | `48c86940029bcca08f229e1066b1aafea0cd32ae` · run [42538619747](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42538619747) | Success | Tests and Debug APK assembly passed on the v3/AP/LAN transport and ViewModel source at that commit. Later pre-flight/service-hardening changes require a new run. |
+
 | Check | Commit / run | Result | Interpretation |
 |---|---|---|---|
 | Debug APK | `4f0f1bb77dbbf32d44a53a6d4eea7d8336492393` · run [42345077903](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42345077903) | Success | This is an older commit, not the current source. It does not verify later changes. |
@@ -51,7 +53,7 @@ Those source issues have since been addressed on `main`. They have **not** yet b
 
 ## Release blockers
 
-- A fresh full test + Debug build on current `main` is required.
+- A fresh full test + Debug build for the follow-up source commit is required.
 - A fresh signed Release APK/AAB build and signature verification are required.
 - Real-device transfer, Vault, browser, permissions, ads, and accessibility tests are required.
 - Privacy Policy and Terms public URLs must be verified, and legal/Data Safety declarations must be reconciled with actual SDK and app behaviour.

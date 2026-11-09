@@ -19,6 +19,7 @@ class TransferService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_status), NotificationManager.IMPORTANCE_LOW))
@@ -77,6 +78,11 @@ class TransferService : Service() {
             stopSelf(startId)
         }
         return START_NOT_STICKY
+        } catch (failure: Throwable) {
+            android.util.Log.w("TransferService", "Could not update transfer notification", failure)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
     }
 
     companion object {

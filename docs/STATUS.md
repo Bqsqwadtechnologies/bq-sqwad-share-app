@@ -1,6 +1,6 @@
 # BQ Sqwad Share — implementation status
 
-Updated: 7 November 2026  
+Updated: 9 November 2026  
 Package: `com.bqsqwad.share`  
 Current release target: **1.1.0** · minSdk 26 · targetSdk 36  
 Current source scope: **offline/local sharing only**
@@ -10,6 +10,18 @@ Current source scope: **offline/local sharing only**
 BQ Sqwad Share supports direct transfers between nearby devices and a PIN-protected browser session on the same local Wi-Fi network or hotspot. File transfer does not use a BQ cloud, remote signaling service, WebRTC, TURN, or internet fallback. Internet access is used for third-party advertising/consent services, not for file delivery.
 
 The six-digit receive code is a nearby session identifier, not proof of device identity. It is visible to nearby devices. Both devices now show Nearby's connection verification digits and require explicit approval; users are instructed to compare the digits before accepting.
+
+## QR scan and local hotspot follow-up — 9 November 2026
+
+- Scan success now switches to a temporary joining view, disposes the CameraX scanner, waits briefly, and only then navigates away.
+- TransferService now guards notification-icon decoding, foreground startup, and the complete notification update path so service failures stop the service instead of escaping.
+- Startup logs the five most recent Android process exit reasons on API 30+.
+- Pairing QR now emits v3 with P2P, app-owned local-only hotspot (AP), and existing hotspot/LAN (LAN) modes; v2 P2P payloads remain accepted.
+- Host setup selects an existing hotspot first, then Wi-Fi Direct, then Android LocalOnlyHotspot. AP/LAN use the same local TCP listener and do not add internet, cloud, WebRTC, or relay transport.
+- AP join uses Android's Wi-Fi prompt and attempts the gateway discovered from that network's default IPv4 route before the advertised host addresses.
+- Connectivity pre-flight guidance now covers Wi-Fi, Location services on older Android versions, Nearby permission, and an already-active hotspot.
+- Hosted Debug workflow run 42538619747 passed tests and APK assembly on commit 48c8694. The follow-up changes listed above require a fresh build.
+- Physical-device QR, hotspot, Wi-Fi Direct, and 200 MB transfer tests remain outstanding; no adb crash dump has been supplied, so the original device crash root cause is not yet proven.
 
 ## Implemented in source — runtime proof still pending
 

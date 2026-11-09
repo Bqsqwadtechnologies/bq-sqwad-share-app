@@ -9,13 +9,20 @@ logcat sequence could not be run here. This document records the source-level
 diagnosis and explicitly does not claim that a real-device crash was reproduced
 or conclusively resolved.
 
-Confirmed source-level crash path
----------------------------------
-The original scanner implementation created a single-thread executor inside
-the composable and shut it down during disposal. A successful scan navigates
-away from the scanner while CameraX ImageAnalysis may still be dispatching or
-completing a frame. A late analyzer submission can then target a terminated
-executor and cause RejectedExecutionException on a CameraX worker thread.
+Source-level crash assessment (not a device-confirmed root cause)
+--------------------------------------------------------------------
+The repository contains no adb crash dump from the affected handset. The
+previously identified terminated-executor path is already mitigated by the
+current process-wide executor and scanner, so it is not asserted as the
+confirmed cause of the current crash.
+
+A separate lifecycle hazard was found in the Scan route: successful QR
+handling started the join and synchronously navigated away while CameraX was
+still bound. The route now switches to a temporary joining state, lets
+QrScanner leave composition, waits 200 ms for CameraX disposal, and then
+navigates. This removes the known same-frame camera teardown/navigation race,
+but a physical-device trace is still needed to prove whether it triggered the
+reported crash.
 
 Scanner lifecycle hardening
 ---------------------------
@@ -33,11 +40,11 @@ Scanner lifecycle hardening
 
 Pairing and connection work now present in source
 -------------------------------------------------
-- Added a unit-testable version-2 bqsqwad://pair payload containing the code,
-  expiry, AES key fingerprint, Wi-Fi Direct SSID/passphrase, optional host MAC,
-  LAN IPv4 candidates, and TCP port.
-- Added LAN-first connection, credential-based Wi-Fi Direct connection, a
-  legacy MAC-address path, and Android 10+ WifiNetworkSpecifier fallback.
+- Added a unit-testable version-3 bqsqwad://pair payload with P2P, AP, and LAN
+  modes; version-2 P2P payloads remain accepted.
+- Added existing-LAN fast-path connection, Wi-Fi Direct credential/MAC
+  connection, Android 10+ WifiNetworkSpecifier fallback, app-owned local-only
+  hotspot hosting, and gateway-aware AP joining.
 - Added 5 GHz / automatic-band / legacy group creation attempts, TCP buffer
   tuning, Wi-Fi performance lock handling, and null-safe Wi-Fi Direct receiver
   handling.
@@ -69,3 +76,21 @@ To capture a real trace if a crash remains reproducible:
 
 Append the unmodified device stack trace below this note. Do not replace this
 status with a success claim unless the physical-device test has been run.
+
+
+Follow-up source changes — 9 November 2026
+------------------------------------------
+- QR scan navigation now waits until the scanner leaves composition so CameraX
+  can unbind before the navigation stack changes.
+- TransferService now guards the full notification update path, including
+  sampled optional large-icon decoding and foreground-service startup.
+- Android process exit reasons are logged at application startup on API 30+.
+- Pairing v3 supports p2p/ap/lan modes while preserving v2 P2P parsing.
+- AP join attempts the selected Wi-Fi network's default IPv4 gateway and the
+  advertised host addresses; it no longer assumes 192.168.49.1 is the only
+  gateway.
+- A pure ConnectivityAdvisor and unit tests cover Wi-Fi, Location services,
+  Nearby permission, and existing-hotspot pre-flight advice.
+- The exact phone crash exception/file/line remains unconfirmed because no
+  physical-device adb capture is available. Do not describe the crash as
+  conclusively diagnosed until that trace is recorded.
