@@ -1074,7 +1074,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 Text(joinStatus.ifBlank { "Connecting..." })
             }
             qr.isNotBlank() && autoSendOnConnect -> {
-                val bitmap = remember(qr) { qrBitmap(qr).asImageBitmap() }
+                val bitmap = remember(qr) { runCatching { qrBitmap(qr).asImageBitmap() }.getOrNull() }
                 Text("Let the other phone scan this code", style = MaterialTheme.typography.bodyMedium)
                 Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(
@@ -1082,7 +1082,15 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Image(bitmap = bitmap, contentDescription = "Connection QR code", modifier = Modifier.size(QR_SIZE))
+                        if (bitmap != null) {
+                            Image(bitmap = bitmap, contentDescription = "Connection QR code", modifier = Modifier.size(QR_SIZE))
+                        } else {
+                            Text("The connection QR could not be rendered. Generate a fresh code and try again.", color = MaterialTheme.colorScheme.error)
+                            Button(onClick = { vm.startSendSession() }) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null)
+                                Text("Generate QR again")
+                            }
+                        }
                         Text("CONNECTION CODE", style = MaterialTheme.typography.labelMedium)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                             Text(vm.sessionCode, style = MaterialTheme.typography.headlineLarge)
