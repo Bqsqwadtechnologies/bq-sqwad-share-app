@@ -281,7 +281,7 @@ class ShareViewModel @Inject constructor(
         receiveExpiresAt.value = expiresAt
     }
 
-    /** HOST: either phone can display a QR and become the Wi-Fi Direct group owner. */
+    /** HOST: use an existing hotspot, then Wi-Fi Direct, then an app-owned local hotspot. */
     fun startHostSession() {
         hostJob?.cancel()
         joinJob?.cancel()
@@ -297,26 +297,54 @@ class ShareViewModel @Inject constructor(
         hostJob = viewModelScope.launch(vmHandler) {
             hostBusy.value = true
             try {
-                val credentials = wifiDirect.startHost()
+                val oldIps = wifiDirect.localIpv4Candidates()
+                val plan = if (wifiDirect.isHotspotActive()) {
+                    wifiDirect.startServerOnly()
+                    HostPlan(LinkMode.LAN, "", "", "")
+                } else {
+                    runCatching {
+                        val credentials = wifiDirect.startHost()
+                        HostPlan(LinkMode.P2P, credentials.ssid, credentials.passphrase, credentials.deviceAddress)
+                    }.getOrElse { p2pFailure ->
+                        if (p2pFailure is CancellationException) throw p2pFailure
+                        wifiDirect.removeGroup()
+                        try {
+                            val credentials = localHotspot.start()
+                            wifiDirect.startServerOnly()
+                            HostPlan(LinkMode.AP, credentials.ssid, credentials.passphrase, "")
+                        } catch (hotspotFailure: Throwable) {
+                            throw IllegalStateException(
+                                "Could not create a nearby connection. Turn off any existing hotspot, enable Wi-Fi and the required Nearby or Location permission, then try again.",
+                                hotspotFailure,
+                            )
+                        }
+                    }
+                }
+                val addresses = wifiDirect.localIpv4Candidates().ifEmpty { oldIps }
+                check(addresses.isNotEmpty()) {
+                    "Android did not expose a local network address. Keep the hotspot or Wi-Fi network active and try again."
+                }
                 pairingQr.value = PairingPayload(
                     code = sessionCode,
                     expiresAt = receiveExpiresAt.value,
                     key = keyText,
                     fingerprint = verification,
-                    ssid = credentials.ssid,
-                    passphrase = credentials.passphrase,
-                    hostMac = credentials.deviceAddress,
-                    hostIps = wifiDirect.localIpv4Candidates(),
+                    ssid = plan.ssid,
+                    passphrase = plan.passphrase,
+                    hostMac = plan.mac,
+                    hostIps = addresses,
                     port = WifiDirectTransport.PORT,
+                    mode = plan.mode,
                 ).encode()
                 if (transferServiceActive.compareAndSet(false, true)) {
-                    TransferService.update(context, "Ready to connect", 0L, 0L, complete = false)
+                    runCatching { TransferService.update(context, "Ready to connect", 0L, 0L, complete = false) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
                 pairingQr.value = ""
-                val message = failure.message ?: "Could not start the connection. Turn Wi-Fi on and try again."
+                val message = failure.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not start the connection. Check Wi-Fi and permissions, then try again."
                 wifiDirectActionError.value = message
                 incomingTransferMessage.value = message
             } finally {
@@ -324,7 +352,6 @@ class ShareViewModel @Inject constructor(
             }
         }
     }
-
     fun startReceiveSession() = startHostSession()
     fun startSendSession() = startHostSession()
 
