@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.bqsqwad.share.common.LinkMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,7 @@ class WifiDirectTransport @Inject constructor(
     private val _joinStatus = MutableStateFlow("")
     val joinStatus: StateFlow<String> = _joinStatus.asStateFlow()
     private val externalLink = AtomicBoolean(false)
+    private val serverOnlyMode = AtomicBoolean(false)
     @Volatile private var externalNetworkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var wifiLock: WifiManager.WifiLock? = null
     @Volatile private var thisDeviceAddress: String = ""
@@ -235,7 +237,7 @@ class WifiDirectTransport @Inject constructor(
     }
 
     data class HostCredentials(val ssid: String, val passphrase: String, val deviceAddress: String)
-    data class JoinTarget(val ssid: String, val passphrase: String, val hostMac: String, val hostIps: List<String>, val port: Int)
+    data class JoinTarget(val ssid: String, val passphrase: String, val hostMac: String, val hostIps: List<String>, val port: Int, val mode: LinkMode = LinkMode.P2P)
 
     private fun randomToken(length: Int): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
