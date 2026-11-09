@@ -227,6 +227,16 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             val adFree = settings.adFreeUntil > System.currentTimeMillis()
             val backStackEntry by nav.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
+            val connectedPeerIds by vm.connectedPeerIds.collectAsState()
+            val queuedUris by vm.pendingUris.collectAsState()
+            val queuedLocalFiles by vm.pendingLocalFiles.collectAsState()
+            val autoSendPending by vm.autoSendPending.collectAsState()
+            LaunchedEffect(connectedPeerIds, queuedUris, queuedLocalFiles, autoSendPending) {
+                val peer = connectedPeerIds.firstOrNull()
+                if (autoSendPending && peer != null && (queuedUris.isNotEmpty() || queuedLocalFiles.isNotEmpty())) {
+                    vm.sendQueuedFiles(peer)
+                }
+            }
             val hasActiveTransfers = incomingTransfers > 0 || adHistory.any {
                 it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE")
             }
@@ -918,6 +928,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             incomingCount = incomingCount,
             onSend = { nav.navigate("send") { launchSingleTop = true } },
             onReceive = { nav.navigate("receive") { launchSingleTop = true } },
+            visible = selectedApps.isEmpty(),
         )
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
@@ -932,8 +943,10 @@ private fun HomeConnectionDock(
     incomingCount: Int,
     onSend: () -> Unit,
     onReceive: () -> Unit,
+    visible: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    if (!visible) return
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp, top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
