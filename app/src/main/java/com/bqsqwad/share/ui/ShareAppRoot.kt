@@ -995,10 +995,11 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         permissionsOk = AppPermissions.coreGranted(context)
     }
 
-    LaunchedEffect(permissionsOk) {
-        if (permissionsOk && scanned.isBlank() && !secureReady && !joinBusy &&
+    // Only the Send screen advertises a session. Receive must never create a competing host.
+    LaunchedEffect(permissionsOk, autoSendOnConnect) {
+        if (autoSendOnConnect && permissionsOk && scanned.isBlank() && !secureReady && !joinBusy &&
             (qr.isBlank() || expiresAt <= System.currentTimeMillis())
-        ) vm.startHostSession()
+        ) vm.startSendSession()
     }
     LaunchedEffect(expiresAt) {
         while (expiresAt > 0L) {
@@ -1072,43 +1073,84 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 CircularProgressIndicator()
                 Text(joinStatus.ifBlank { "Connecting..." })
             }
-            qr.isNotBlank() -> {
+            qr.isNotBlank() && autoSendOnConnect -> {
                 val bitmap = remember(qr) { qrBitmap(qr).asImageBitmap() }
-                Image(bitmap = bitmap, contentDescription = "Connection QR code", modifier = Modifier.size(QR_SIZE))
-                Text("Ask the other phone to scan this QR code", style = MaterialTheme.typography.bodyMedium)
-                Text(vm.sessionCode, style = MaterialTheme.typography.headlineMedium)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text("%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
-                    IconButton(onClick = { vm.startHostSession() }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh QR code") }
+                Text("Let the other phone scan this code", style = MaterialTheme.typography.bodyMedium)
+                Card(Modifier.fillMaxWidth(), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(bitmap = bitmap, contentDescription = "Connection QR code", modifier = Modifier.size(QR_SIZE))
+                        Text("CONNECTION CODE", style = MaterialTheme.typography.labelMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text(vm.sessionCode, style = MaterialTheme.typography.headlineLarge)
+                            IconButton(onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BQ Sqwad Share connection code", vm.sessionCode))
+                                Toast.makeText(context, "Connection code copied.", Toast.LENGTH_SHORT).show()
+                            }) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy connection code") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Text("Expires in %02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60), style = MaterialTheme.typography.bodyMedium)
+                            IconButton(onClick = { vm.startSendSession() }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh QR code") }
+                        }
+                    }
                 }
+            }
+            qr.isNotBlank() && !autoSendOnConnect -> {
+                Text("Receive files", style = MaterialTheme.typography.titleMedium)
+                Text("Scan the sender's QR code to connect securely. The sender's code is not a network address.")
+                Button(
+                    onClick = {
+                        if (android.os.Build.VERSION.SDK_INT <= 32 && !locationIsEnabled) {
+                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                        } else if (!wifiIsEnabled) {
+                            context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                        } else {
+                            nav.navigate("scan")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                    Text("Open QR scanner")
+                }
+                Text("Manual code-only discovery is not available in this transport yet. Use the QR scanner for a secure connection.", style = MaterialTheme.typography.bodySmall)
             }
             hostBusy -> {
                 CircularProgressIndicator()
                 Text("Preparing the connection...")
             }
             else -> {
-                Text("Ready to connect.")
-                Button(onClick = { vm.startHostSession() }) { Text("Show my QR code") }
+                if (autoSendOnConnect) {
+                    Text("Preparing your secure connection...")
+                    Button(onClick = { vm.startSendSession() }) { Text("Generate connection QR") }
+                } else {
+                    Text("Ready to receive files")
+                    Text("Scan the QR code shown on the sender's phone. You can also use the sender's connection code after code-based local discovery is added.")
+                    Button(
+                        onClick = {
+                            if (android.os.Build.VERSION.SDK_INT <= 32 && !locationIsEnabled) {
+                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            } else if (!wifiIsEnabled) {
+                                context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                            } else nav.navigate("scan")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                        Text("Scan sender's QR code")
+                    }
+                }
             }
         }
         if (android.os.Build.VERSION.SDK_INT <= 32 && qr.isBlank() && !hostBusy) WifiConnectionControls()
-        if (permissionsOk && !secureReady && !joinBusy) {
-            OutlinedButton(
-                onClick = {
-                    if (android.os.Build.VERSION.SDK_INT <= 32 && !locationIsEnabled) {
-                        Toast.makeText(context, "Turn Location ON (Android needs it for nearby Wi-Fi).", Toast.LENGTH_LONG).show()
-                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                    } else if (!wifiIsEnabled) {
-                        Toast.makeText(context, "Turn Wi-Fi ON on this phone to join.", Toast.LENGTH_LONG).show()
-                        context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                    } else {
-                        nav.navigate("scan")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+        if (autoSendOnConnect && permissionsOk && !secureReady && !joinBusy) {
+            OutlinedButton(onClick = { Toast.makeText(context, "Show this QR code to the receiving phone.", Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-                Text("Scan the other phone's QR code")
+                Text("Share this connection QR")
             }
         }
         (message.takeIf { it.isNotBlank() } ?: wifiError)?.let {
