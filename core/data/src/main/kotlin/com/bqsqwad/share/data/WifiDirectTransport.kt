@@ -153,6 +153,11 @@ class WifiDirectTransport @Inject constructor(
         val broadcast = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
                 try {
+                    if (serverOnlyMode.get() && intent?.action in setOf(
+                            WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION,
+                            WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION,
+                        )
+                    ) return
                     when (intent?.action) {
                     WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> requestPeers()
                     WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> {
@@ -301,6 +306,7 @@ class WifiDirectTransport @Inject constructor(
         java.util.Collections.list(interfaces)
             .filter { nic -> nic.isUp && !nic.isLoopback && !nic.isVirtual &&
                 listOf("p2p", "rmnet", "ccmni", "dummy", "tun", "lo").none { nic.name.startsWith(it, true) } }
+            .also { selected -> android.util.Log.d("WifiDirectTransport", "Local interfaces: " + selected.joinToString { it.name }) }
             .flatMap { java.util.Collections.list(it.inetAddresses) }
             .filterIsInstance<Inet4Address>()
             .filter { it.isSiteLocalAddress }
@@ -313,6 +319,35 @@ class WifiDirectTransport @Inject constructor(
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
     }.getOrDefault(false)
+    fun isHotspotActive(): Boolean = runCatching {
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
+        java.util.Collections.list(interfaces).any { nic ->
+            nic.isUp && !nic.isLoopback &&
+                listOf("ap", "swlan", "softap", "wlan1").any { nic.name.startsWith(it, true) } &&
+                java.util.Collections.list(nic.inetAddresses).any { it is Inet4Address && it.isSiteLocalAddress }
+        }
+    }.getOrDefault(false)
+
+    fun startServerOnly() {
+        check(!closed.get()) { "The local transfer service is closed." }
+        register()
+        closeServer()
+        closeLink()
+        serverOnlyMode.set(true)
+        externalLink.set(true)
+        _groupInfo.value = WifiP2pInfo().apply { groupFormed = true; isGroupOwner = true }
+        _connected.value = true
+        _connectionStage.value = ConnectionStage.GROUP_CONNECTED
+        acquireWifiLock()
+        startAccepting()
+    }
+
+    private fun gatewayOf(network: Network): String? = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.getLinkProperties(network)?.routes
+            ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+            ?.gateway?.hostAddress
+    }.getOrNull()
 
     suspend fun startHost(): HostCredentials = withContext(Dispatchers.IO) {
         checkAvailable()
