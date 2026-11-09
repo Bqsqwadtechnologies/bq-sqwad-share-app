@@ -657,22 +657,6 @@ private fun GlobalMusicBar() {
     }
 }
 @Composable
-private fun AgeGate(onYes: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        BrandHeader()
-        Text(stringResource(R.string.age_title), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.age_body))
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.perm_body))
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onYes, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Text(stringResource(R.string.age_confirm))
-        }
-    }
-}
-
-@Composable
 private fun BrandHeader() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
         BrandLogo(Modifier.size(56.dp), stringResource(R.string.app_name))
@@ -987,7 +971,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        permissionsOk = AppPermissions.coreGranted(context)
+        permissionsOk = AppPermissions.connectionGranted(context)
     }
 
     // Only the Send screen advertises a session. Receive must never create a competing host.
@@ -1049,11 +1033,11 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         }
         when {
             !permissionsOk -> {
-                Text("Allow Camera and Nearby devices so the two phones can connect without internet.")
+                Text("Allow Nearby devices so BQ Sqwad Share can discover and connect to the other phone for local transfers.")
                 Button(onClick = {
-                    val missing = AppPermissions.missingCore(context)
+                    val missing = AppPermissions.missingConnection(context)
                     if (missing.isNotEmpty()) permissionLauncher.launch(missing) else permissionsOk = true
-                }) { Text("Allow permissions") }
+                }) { Text("Allow connection permission") }
                 TextButton(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Open Settings") }
             }
             secureReady -> {
