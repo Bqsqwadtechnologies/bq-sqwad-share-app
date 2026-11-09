@@ -2,10 +2,12 @@
 
 Updated: 7 November 2026  
 Current branch: `main`  
-Current source commit at report time: `033d04d36877c03f9a5e5407ee0548a79ca3e656`  
+Current app source commit at report time: `a8a6ef5fe47749c796e9a603d5437551e65947db`  
 Build environment: GitHub Actions, JDK 17, Android SDK 36
 
 ## Automated evidence
+
+| Debug APK + all unit tests | `a8a6ef5fe47749c796e9a603d5437551e65947db` · run [42539668707](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42539668707) | Success | `./gradlew test --continue --stacktrace`, `:app:assembleDebug`, APK output verification, and artifact upload all passed. Artifact `bq-sqwad-share-debug-apk`, 40.4 MB, SHA-256 `3f290ea9c4710cfe9c856173d83abff1f722389e4586aca2fa00e26729709753`, expires 23 November 2026. |
 
 | Debug APK + unit tests | `48c86940029bcca08f229e1066b1aafea0cd32ae` · run [42538619747](https://github.com/Bqsqwadtechnologies/bq-sqwad-share-app/actions/runs/42538619747) | Success | Tests and Debug APK assembly passed on the v3/AP/LAN transport and ViewModel source at that commit. Later pre-flight/service-hardening changes require a new run. |
 
@@ -53,7 +55,7 @@ Those source issues have since been addressed on `main`. They have **not** yet b
 
 ## Release blockers
 
-- A fresh full test + Debug build for the follow-up source commit is required.
+- The latest Debug build and tests passed; a fresh signed Release build and signature verification are still required.
 - A fresh signed Release APK/AAB build and signature verification are required.
 - Real-device transfer, Vault, browser, permissions, ads, and accessibility tests are required.
 - Privacy Policy and Terms public URLs must be verified, and legal/Data Safety declarations must be reconciled with actual SDK and app behaviour.
