@@ -710,8 +710,6 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     var installedApps by remember { mutableStateOf<List<ShareAppItem>>(emptyList()) }
     var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedHomePages by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var showSystemApps by remember { mutableStateOf(false) }
-    var systemAppsMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val homeHaptics = LocalHapticFeedback.current
     val adsAllowed by ads.canRequestAdsState.collectAsState()
@@ -724,13 +722,12 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val outgoingCount = activeOutgoing.size
     val remainingSendBytes = activeOutgoing.sumOf { (it.bytes - it.bytesDone).coerceAtLeast(0L) }
 
-    LaunchedEffect(showSystemApps) {
+    LaunchedEffect(context) {
         try {
             installedApps = withContext(Dispatchers.IO) {
                 MediaRepository.loadApps(context)
-                    .filter { it.isSystem == showSystemApps }
                     .distinctBy { it.packageName }
-                    .sortedBy { it.label.lowercase() }
+                    .sortedWith(compareBy<ShareAppItem> { it.isSystem }.thenBy { it.label.lowercase() })
             }
             selectedApps = emptySet()
         } catch (failure: kotlinx.coroutines.CancellationException) {
@@ -809,17 +806,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(if (showSystemApps) "System apps" else "Installed apps", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { systemAppsMenuExpanded = true }) { Text("App list ▾") }
-                                DropdownMenu(expanded = systemAppsMenuExpanded, onDismissRequest = { systemAppsMenuExpanded = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (showSystemApps) "Show user apps" else "Show system apps") },
-                                        onClick = {
-                                            systemAppsMenuExpanded = false
-                                            showSystemApps = !showSystemApps
-                                        },
-                                    )
-                                }
+                                Text("Apps on this device", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             }
                             if (selectedApps.isNotEmpty()) {
                                 Row(
@@ -871,7 +858,37 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                items( installedApps, key = { it.packageName }) { app ->
+                                val userApps = installedApps.filterNot { it.isSystem }
+                                val systemApps = installedApps.filter { it.isSystem }
+                                val receivedNotInstalled = transferHistory
+                                    .filter { it.direction.equals("RECEIVE", true) && it.status != "DELETED" }
+                                    .filter { it.localPath?.let { path -> File(path).let { file -> file.isFile && file.canRead() && file.extension.equals("apk", true) } } == true }
+                                    .distinctBy { it.localPath }
+                                    .filter { received ->
+                                        val pkg = received.localPath?.let { path ->
+                                            runCatching { context.packageManager.getPackageArchiveInfo(path, 0)?.packageName }.getOrNull()
+                                        }
+                                        pkg.isNullOrBlank() || installedApps.none { it.packageName == pkg }
+                                    }
+                                if (receivedNotInstalled.isNotEmpty()) {
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "received-apks-heading") {
+                                        Text("Received apps · Not installed", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                                    }
+                                    items(receivedNotInstalled, key = { "received-apk:" + it.id }) { received ->
+                                        Column(Modifier.fillMaxWidth().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(Icons.Filled.PhoneAndroid, contentDescription = "Received app", modifier = Modifier.size(38.dp))
+                                            Text(received.displayName.removeSuffix(".apk"), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            Text("Not installed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            TextButton(onClick = { openReceivedFile(context, received) }) { Text("Install") }
+                                        }
+                                    }
+                                }
+                                if (userApps.isNotEmpty()) {
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "user-apps-heading") {
+                                        Text("Installed apps", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                                    }
+                                }
+                                items(userApps, key = { it.packageName }) { app ->
                                     val isSelected = app.packageName in selectedApps
                                     val appIcon = remember(app.packageName) {
                                         runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
@@ -916,6 +933,37 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             maxLines = 1,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         )
+                                    }
+                                }
+                                if (systemApps.isNotEmpty()) {
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "system-apps-heading") {
+                                        Text("System apps", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+                                    }
+                                    items(systemApps, key = { it.packageName }) { app ->
+                                        val isSelected = app.packageName in selectedApps
+                                        val appIcon = remember(app.packageName) {
+                                            runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
+                                        }
+                                        Column(
+                                            Modifier.fillMaxWidth().animateContentSize().combinedClickable(
+                                                onClick = { selectedApps = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName },
+                                                onLongClick = {
+                                                    selectedApps = selectedApps + app.packageName
+                                                    homeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                            ).padding(horizontal = if (isSelected) 4.dp else 2.dp, vertical = if (isSelected) 3.dp else 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.TopEnd) {
+                                                if (appIcon != null) Image(appIcon, contentDescription = app.label, modifier = Modifier.size(38.dp))
+                                                else Icon(Icons.Filled.PhoneAndroid, contentDescription = app.label, modifier = Modifier.size(38.dp))
+                                                if (isSelected) Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = androidx.compose.ui.graphics.Color(0xFF1976D2), modifier = Modifier.size(20.dp))
+                                            }
+                                            Text(app.label, style = MaterialTheme.typography.labelSmall, maxLines = 2, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            Text("System app", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Long press to send", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
                                     }
                                 }
                                 item(span = { GridItemSpan(maxLineSpan) }) {
