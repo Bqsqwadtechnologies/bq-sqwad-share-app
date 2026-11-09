@@ -58,3 +58,14 @@ The `signaling/` directory is retained as a historical/future experiment only. I
 - Google Play Console declarations and final release signing/artifact verification remain outstanding.
 
 See `docs/VERIFICATION_REPORT.md` for the current CI evidence and manual test plan. Source implementation is not proof of runtime correctness or policy approval.
+
+
+## Send/Receive screen correction — 2026-11-09
+
+- Send is now the only role that automatically starts and advertises a host session; Receive no longer creates a competing QR/host session.
+- Send QR is presented in a centered card with a prominent connection code, clipboard copy action, expiry countdown, and refresh action.
+- Receive directs the user to the existing QR scanner instead of starting a sender session.
+- The scanner torch control is positioned above the scan frame with a high-contrast blue background.
+- **Known limitation:** six-digit code-only discovery is not implemented by the current transport. The code is a pairing check inside the authenticated QR payload, not a routable address. Receive therefore continues to use QR scanning; the UI explicitly communicates this rather than pretending that code-only Connect works.
+- Background transfer and multi-recipient concurrency are not changed by this UI patch. Existing transport currently serializes outgoing transfers; no performance claims are made.
+- Build and two-device runtime verification are pending.
