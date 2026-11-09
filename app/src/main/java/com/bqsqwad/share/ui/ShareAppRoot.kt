@@ -74,6 +74,8 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -704,7 +706,9 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val adsAllowed by ads.canRequestAdsState.collectAsState()
     val transferHistory by vm.history.collectAsState()
     val incomingCount by vm.incomingTransferCount.collectAsState()
-    val outgoingCount = transferHistory.count { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
+    val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
+    val outgoingCount = activeOutgoing.size
+    val remainingSendBytes = activeOutgoing.sumOf { (it.bytes - it.bytesDone).coerceAtLeast(0L) }
 
     LaunchedEffect(showSystemApps) {
         try {
@@ -908,11 +912,110 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
             }
         }
+        HomeConnectionDock(
+            remainingSendBytes = remainingSendBytes,
+            outgoingCount = outgoingCount,
+            incomingCount = incomingCount,
+            onSend = { nav.navigate("send") { launchSingleTop = true } },
+            onReceive = { nav.navigate("receive") { launchSingleTop = true } },
+        )
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
     }
 
 
+
+@Composable
+private fun HomeConnectionDock(
+    remainingSendBytes: Long,
+    outgoingCount: Int,
+    incomingCount: Int,
+    onSend: () -> Unit,
+    onReceive: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp, top = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (outgoingCount > 0 || incomingCount > 0) {
+            TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = expanded,
+            enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(tween(180)) { it / 2 },
+            exit = androidx.compose.animation.fadeOut(tween(140)) + androidx.compose.animation.slideOutVertically(tween(140)) { it / 2 },
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onSend) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Send — connect to another phone", modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text("Send", style = MaterialTheme.typography.labelMedium)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onReceive) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Receive — connect to another phone", modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text("Receive", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Box(Modifier.size(58.dp).clickable { expanded = !expanded }, contentAlignment = Alignment.Center) {
+            BrandLogo(Modifier.size(54.dp), stringResource(R.string.app_name))
+        }
+        Text(if (expanded) "Tap logo to close" else "Connect devices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TransferPulseStatus(remainingSendBytes: Long, outgoingCount: Int, incomingCount: Int) {
+    val transition = rememberInfiniteTransition(label = "transfer-pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(950), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "transfer-pulse-scale",
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TransferGlowCircle(Modifier.weight(1f), MediaRepository.formatBytes(remainingSendBytes), "Remaining to send", pulse)
+        TransferGlowCircle(Modifier.weight(1f), incomingCount.toString(), "Receiving", pulse)
+    }
+}
+
+@Composable
+private fun TransferGlowCircle(modifier: Modifier, value: String, label: String, pulse: Float) {
+    Box(modifier.height(78.dp), contentAlignment = Alignment.Center) {
+        val primary = MaterialTheme.colorScheme.primary
+        androidx.compose.material3.CircularProgressIndicator(
+            progress = { 0.78f },
+            modifier = Modifier.size(74.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.20f },
+            color = primary,
+            strokeWidth = 2.dp,
+        )
+        androidx.compose.material3.CircularProgressIndicator(
+            progress = { 0.62f },
+            modifier = Modifier.size(64.dp).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.38f },
+            color = primary,
+            strokeWidth = 2.dp,
+        )
+        androidx.compose.material3.CircularProgressIndicator(
+            progress = { 0.88f },
+            modifier = Modifier.size(54.dp).graphicsLayer { scaleX = pulse; scaleY = pulse },
+            color = primary,
+            strokeWidth = 2.5.dp,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
 
 @Composable
 private fun PairingPhone(expression: String, modifier: Modifier = Modifier) {
@@ -1061,11 +1164,14 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             delay(1000L)
         }
     }
-    LaunchedEffect(secureReady, autoSend, queuedUris, queuedFiles, connectedPeers) {
-        val peer = connectedPeers.firstOrNull()
-        if (autoSendOnConnect && secureReady && autoSend && peer != null && (queuedUris.isNotEmpty() || queuedFiles.isNotEmpty())) {
-            vm.sendQueuedFiles(peer)
-            nav.navigate("history") { launchSingleTop = true }
+    LaunchedEffect(secureReady, autoSendOnConnect) {
+        if (secureReady && nav.currentBackStackEntry?.destination?.route in setOf("send", "receive")) {
+            // Allow the paired-phone animation to finish before returning both devices to Home.
+            delay(1_800L)
+            nav.navigate("home") {
+                popUpTo("home") { inclusive = false }
+                launchSingleTop = true
+            }
         }
     }
     DisposableEffect(nav) {
@@ -1129,16 +1235,8 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             }
             secureReady -> {
                 PairingAnimation(connected = true, failed = false)
-                Text("Connected securely", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                if (autoSendOnConnect) {
-                    Button(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.Send, contentDescription = null)
-                        Text("Choose files to send")
-                    }
-                } else {
-                    Text("Connected. Waiting for the sender to begin transferring files.")
-                }
-                OutlinedButton(onClick = { vm.stopReceiveSession() }, modifier = Modifier.fillMaxWidth()) { Text("Disconnect") }
+                Text("Connected securely. Returning to Home…", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             }
             scanned.isNotBlank() -> {
                 val failed = !joinBusy && !secureReady && message.isNotBlank()
