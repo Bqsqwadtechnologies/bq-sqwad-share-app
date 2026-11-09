@@ -1159,26 +1159,6 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                     }
                 }
             }
-            qr.isNotBlank() && !autoSendOnConnect -> {
-                Text("Receive files", style = MaterialTheme.typography.titleMedium)
-                Text("Scan the sender's QR code to connect securely. The sender's code is not a network address.")
-                Button(
-                    onClick = {
-                        if (android.os.Build.VERSION.SDK_INT <= 32 && !locationIsEnabled) {
-                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                        } else if (!wifiIsEnabled) {
-                            context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                        } else {
-                            nav.navigate("scan")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-                    Text("Open QR scanner")
-                }
-                Text("Manual code-only discovery is not available in this transport yet. Use the QR scanner for a secure connection.", style = MaterialTheme.typography.bodySmall)
-            }
             hostBusy -> {
                 CircularProgressIndicator()
                 Text("Preparing the connection...")
