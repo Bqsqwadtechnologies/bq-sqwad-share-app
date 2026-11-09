@@ -33,15 +33,18 @@ class LocalHotspotHost @Inject constructor(@ApplicationContext context: Context)
                         return
                     }
                     reservation = value
-                    continuation.resume(credentials)
+                    runCatching { continuation.resume(credentials) }
+                        .onFailure { stop() }
                 }
                 override fun onStopped() { reservation = null }
                 override fun onFailed(reason: Int) {
-                    if (continuation.isActive) continuation.resumeWithException(IllegalStateException(describe(reason)))
+                    if (continuation.isActive) runCatching {
+                        continuation.resumeWithException(IllegalStateException(describe(reason)))
+                    }
                 }
             }, Handler(Looper.getMainLooper()))
         } catch (failure: Throwable) {
-            if (continuation.isActive) continuation.resumeWithException(failure)
+            if (continuation.isActive) runCatching { continuation.resumeWithException(failure) }
         }
         continuation.invokeOnCancellation { stop() }
     }

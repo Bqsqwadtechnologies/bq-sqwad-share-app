@@ -313,6 +313,7 @@ class ShareViewModel @Inject constructor(
                             wifiDirect.startServerOnly()
                             HostPlan(LinkMode.AP, credentials.ssid, credentials.passphrase, "")
                         } catch (hotspotFailure: Throwable) {
+                            if (hotspotFailure is CancellationException) throw hotspotFailure
                             throw IllegalStateException(
                                 "Could not create a nearby connection. Turn off any existing hotspot, enable Wi-Fi and the required Nearby or Location permission, then try again.",
                                 hotspotFailure,
@@ -364,6 +365,8 @@ class ShareViewModel @Inject constructor(
         }
         hostJob?.cancel()
         joinJob?.cancel()
+        localHotspot.stop()
+        wifiDirect.removeGroup()
         hostBusy.value = false
         pairingQr.value = ""
         sessionCode = ""

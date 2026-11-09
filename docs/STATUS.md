@@ -19,7 +19,7 @@ The six-digit receive code is a nearby session identifier, not proof of device i
 - Pairing QR now emits v3 with P2P, app-owned local-only hotspot (AP), and existing hotspot/LAN (LAN) modes; v2 P2P payloads remain accepted.
 - Host setup selects an existing hotspot first, then Wi-Fi Direct, then Android LocalOnlyHotspot. AP/LAN use the same local TCP listener and do not add internet, cloud, WebRTC, or relay transport.
 - AP join uses Android's Wi-Fi prompt and attempts the gateway discovered from that network's default IPv4 route before the advertised host addresses.
-- Connectivity pre-flight guidance now covers Wi-Fi, Location services on older Android versions, Nearby permission, and an already-active hotspot.
+- Connectivity pre-flight guidance now covers Wi-Fi, Location services on older Android versions, Nearby permission, and an already-active hotspot. The Scan action checks Wi-Fi first, and a previous host hotspot/P2P group is released before joining another phone.
 - Hosted Debug workflow run 42538619747 passed tests and APK assembly on commit 48c8694. The follow-up changes listed above require a fresh build.
 - Physical-device QR, hotspot, Wi-Fi Direct, and 200 MB transfer tests remain outstanding; no adb crash dump has been supplied, so the original device crash root cause is not yet proven.
 

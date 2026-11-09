@@ -3,6 +3,7 @@ package com.bqsqwad.share.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.provider.Settings
@@ -922,6 +923,15 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     }
 
 
+private fun nearbyPermissionGranted(context: Context): Boolean = runCatching {
+    val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        android.Manifest.permission.NEARBY_WIFI_DEVICES
+    } else {
+        android.Manifest.permission.ACCESS_FINE_LOCATION
+    }
+    context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+}.getOrDefault(false)
+
 private fun wifiEnabled(context: Context): Boolean = runCatching {
     (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
 }.getOrDefault(false)
@@ -950,18 +960,19 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     val queuedFiles by vm.pendingLocalFiles.collectAsState()
     val autoSend by vm.autoSendPending.collectAsState()
     var permissionsOk by remember { mutableStateOf(AppPermissions.coreGranted(context)) }
+    var nearbyGranted by remember { mutableStateOf(nearbyPermissionGranted(context)) }
     var wifiIsEnabled by remember { mutableStateOf(wifiEnabled(context)) }
     var locationIsEnabled by remember { mutableStateOf(locationServicesEnabled(context)) }
     var hotspotIsActive by remember { mutableStateOf(vm.wifiDirect.isHotspotActive()) }
     var remainingSeconds by remember { mutableStateOf(0L) }
-    val connectivityAdvice = remember(wifiIsEnabled, locationIsEnabled, hotspotIsActive, permissionsOk) {
+    val connectivityAdvice = remember(wifiIsEnabled, locationIsEnabled, hotspotIsActive, nearbyGranted) {
         ConnectivityAdvisor.evaluate(
             ConnectivitySnapshot(
                 android.os.Build.VERSION.SDK_INT,
                 wifiIsEnabled,
                 hotspotIsActive,
                 locationIsEnabled,
-                permissionsOk,
+                nearbyGranted,
             ),
             ConnectionRole.HOST,
         )
@@ -971,6 +982,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 permissionsOk = AppPermissions.coreGranted(context)
+                nearbyGranted = nearbyPermissionGranted(context)
                 wifiIsEnabled = wifiEnabled(context)
                 locationIsEnabled = locationServicesEnabled(context)
                 hotspotIsActive = vm.wifiDirect.isHotspotActive()
@@ -1081,7 +1093,17 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         }
         if (android.os.Build.VERSION.SDK_INT <= 32 && qr.isBlank() && !hostBusy) WifiConnectionControls()
         if (permissionsOk && !secureReady && !joinBusy) {
-            OutlinedButton(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    if (!wifiIsEnabled) {
+                        Toast.makeText(context, "Turn Wi-Fi ON on this phone to join.", Toast.LENGTH_LONG).show()
+                        context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    } else {
+                        nav.navigate("scan")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
                 Text("Scan the other phone's QR code")
             }

@@ -488,14 +488,20 @@ class WifiDirectTransport @Inject constructor(
             override fun onAvailable(network: Network) {
                 executor.execute {
                     val candidates = (listOfNotNull(gatewayOf(network)) + target.hostIps + "192.168.49.1").distinct()
-                    val success = candidates.any { connectClientSocket(it, target.port, network, 4_000) }
-                    if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(success)
+                    val success = runCatching {
+                        candidates.any { connectClientSocket(it, target.port, network, 4_000) }
+                    }.getOrDefault(false)
+                    if (once.compareAndSet(false, true) && continuation.isActive) {
+                        runCatching { continuation.resume(success) }
+                    }
                     runCatching { cm.unregisterNetworkCallback(this) }
                     if (externalNetworkCallback === this) externalNetworkCallback = null
                 }
             }
             override fun onUnavailable() {
-                if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(false)
+                if (once.compareAndSet(false, true) && continuation.isActive) {
+                    runCatching { continuation.resume(false) }
+                }
                 runCatching { cm.unregisterNetworkCallback(this) }
                 if (externalNetworkCallback === this) externalNetworkCallback = null
             }
@@ -509,7 +515,9 @@ class WifiDirectTransport @Inject constructor(
         }
         externalNetworkCallback = callback
         try { cm.requestNetwork(request, callback, 25_000) }
-        catch (_: Throwable) { if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(false) }
+        catch (_: Throwable) {
+            if (once.compareAndSet(false, true) && continuation.isActive) runCatching { continuation.resume(false) }
+        }
         continuation.invokeOnCancellation {
             runCatching { cm.unregisterNetworkCallback(callback) }
             if (externalNetworkCallback === callback) externalNetworkCallback = null
