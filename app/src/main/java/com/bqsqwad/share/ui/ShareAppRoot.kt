@@ -709,6 +709,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val scope = rememberCoroutineScope()
     var installedApps by remember { mutableStateOf<List<ShareAppItem>>(emptyList()) }
     var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedHomePages by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var showSystemApps by remember { mutableStateOf(false) }
     var systemAppsMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -919,13 +920,13 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                         }
                     }
                 }
-                1 -> MediaLibraryScreen(initialKind = "music", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
-                2 -> MediaLibraryScreen(initialKind = "photos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
+                1 -> MediaLibraryScreen(initialKind = "music", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
+                2 -> MediaLibraryScreen(initialKind = "photos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
                 3 -> ContactTransferScreen(nav, vm)
-                4 -> FilesBrowser(nav, vm, initialTab = "files", showCategoryTabs = false, showSearch = false)
-                5 -> MediaLibraryScreen(initialKind = "videos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm)
-                6 -> FilesBrowser(nav, vm, initialTab = "sent", showCategoryTabs = false, showSearch = false)
-                7 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false)
+                4 -> FilesBrowser(nav, vm, initialTab = "files", showCategoryTabs = false, showSearch = false, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
+                5 -> MediaLibraryScreen(initialKind = "videos", compact = true, activePage = pagerState.currentPage == page, nav = nav, vm = vm, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
+                6 -> FilesBrowser(nav, vm, initialTab = "sent", showCategoryTabs = false, showSearch = false, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
+                7 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
             }
             }
@@ -936,7 +937,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             incomingCount = incomingCount,
             onSend = { nav.navigate("send") { launchSingleTop = true } },
             onReceive = { nav.navigate("receive") { launchSingleTop = true } },
-            visible = selectedApps.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
+            visible = selectedApps.isEmpty() && selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
         )
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
