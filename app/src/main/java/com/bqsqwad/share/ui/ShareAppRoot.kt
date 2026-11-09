@@ -879,12 +879,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                     Column(
                                         Modifier.fillMaxWidth().animateContentSize().combinedClickable(
                                             onClick = {
-                                                if (selectedApps.isNotEmpty()) {
-                                                    selectedApps = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName
-                                                } else {
-                                                    val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                                                    if (launchIntent != null) runCatching { context.startActivity(launchIntent) }
-                                                }
+                                                selectedApps = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName
                                             },
                                             onLongClick = {
                                                 selectedApps = selectedApps + app.packageName
@@ -906,6 +901,19 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             style = MaterialTheme.typography.labelSmall,
                                             maxLines = 2,
                                             minLines = 2,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                        Text(
+                                            "Installed",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            "Long press to send",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         )
                                     }
