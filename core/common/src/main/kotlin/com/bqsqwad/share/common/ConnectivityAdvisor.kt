@@ -22,15 +22,13 @@ object ConnectivityAdvisor {
             }
             add(ConnectivityAdvice(message, SettingsAction.APP_PERMISSIONS))
         }
-        if (state.apiLevel < 33 && !state.locationEnabled) {
-            add(ConnectivityAdvice("Turn Location ON (Android needs it for nearby Wi-Fi).", SettingsAction.LOCATION))
+        if (!state.locationEnabled) {
+            add(ConnectivityAdvice("Turn Location ON so nearby phones can discover each other.", SettingsAction.LOCATION))
         }
         if (role == ConnectionRole.JOINER && !state.wifiEnabled) {
-            add(ConnectivityAdvice("Turn Wi-Fi ON on this phone to join.", SettingsAction.WIFI))
+            add(ConnectivityAdvice("Turn Wi-Fi ON on this phone before scanning.", SettingsAction.WIFI))
         } else if (role == ConnectionRole.HOST && state.hotspotActive) {
             add(ConnectivityAdvice("Hotspot is on - good. Ask the other phone to scan."))
-        } else if (role == ConnectionRole.HOST && !state.wifiEnabled) {
-            add(ConnectivityAdvice("Turn Wi-Fi ON on this phone to create a nearby connection.", SettingsAction.WIFI))
         }
     }
 }
