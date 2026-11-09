@@ -3,6 +3,11 @@ package com.bqsqwad.share.common
 import java.net.URLDecoder
 import java.net.URLEncoder
 
+enum class LinkMode(val wire: String) {
+    P2P("p2p"), AP("ap"), LAN("lan");
+    companion object { fun from(wire: String?) = entries.firstOrNull { it.wire == wire } ?: P2P }
+}
+
 /** Versioned QR pairing payload. Contains the authenticated session key and direct network credentials. */
 data class PairingPayload(
     val code: String,
@@ -14,17 +19,19 @@ data class PairingPayload(
     val hostMac: String,
     val hostIps: List<String>,
     val port: Int,
+    val mode: LinkMode = LinkMode.P2P,
 ) {
     fun encode(): String {
         fun e(value: String) = URLEncoder.encode(value, "UTF-8")
         return buildString {
-            append("bqsqwad://pair?v=2")
+            append("bqsqwad://pair?v=3")
             append("&c=").append(code)
             append("&e=").append(expiresAt)
             append("&k=").append(e(key))
             append("&f=").append(e(fingerprint))
-            append("&s=").append(e(ssid))
-            append("&p=").append(e(passphrase))
+            append("&md=").append(mode.wire)
+            if (ssid.isNotBlank()) append("&s=").append(e(ssid))
+            if (passphrase.isNotBlank()) append("&p=").append(e(passphrase))
             if (hostMac.isNotBlank()) append("&m=").append(e(hostMac))
             if (hostIps.isNotEmpty()) append("&ip=").append(e(hostIps.joinToString(",")))
             append("&port=").append(port)
@@ -57,7 +64,7 @@ data class PairingPayload(
                     ?: return ParseResult.Invalid("This QR code is damaged. Ask the other phone to refresh it.")
                 query[part.substring(0, index)] = value
             }
-            if (query["v"] != "2") return ParseResult.Invalid("This QR code is from an older version. Update both phones.")
+            if (query["v"] != "2" && query["v"] != "3") return ParseResult.Invalid("This QR code is from an older version. Update both phones.")
             val code = query["c"].orEmpty()
             if (code.length != 6 || !code.all(Char::isDigit)) return ParseResult.Invalid("Invalid connection code in QR.")
             val expires = query["e"]?.toLongOrNull() ?: return ParseResult.Invalid("Invalid QR expiry.")
@@ -69,19 +76,29 @@ data class PairingPayload(
                 key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
             }.getOrDefault(false)
             if (!keyValid) return ParseResult.Invalid("This QR code failed the security check.")
+            val mode = if (query["v"] == "2") LinkMode.P2P else LinkMode.from(query["md"])
             val ssid = query["s"].orEmpty()
-            if (!ssid.startsWith("DIRECT-") || ssid.length > 32) return ParseResult.Invalid("Invalid network name in QR.")
             val passphrase = query["p"].orEmpty()
-            if (passphrase.length !in 8..63 || !passphrase.all { it.code in 32..126 }) {
+            when (mode) {
+                LinkMode.P2P -> if (!ssid.startsWith("DIRECT-") || ssid.length > 32) {
+                    return ParseResult.Invalid("Invalid network name in QR.")
+                }
+                LinkMode.AP -> if (ssid.isBlank() || ssid.length > 32) {
+                    return ParseResult.Invalid("Invalid hotspot name in QR.")
+                }
+                LinkMode.LAN -> Unit
+            }
+            if (mode != LinkMode.LAN && (passphrase.length !in 8..63 || !passphrase.all { it.code in 32..126 })) {
                 return ParseResult.Invalid("Invalid network password in QR.")
             }
             val mac = query["m"].orEmpty()
             if (mac.isNotBlank() && !MAC.matches(mac)) return ParseResult.Invalid("Invalid device address in QR.")
             val ips = query["ip"].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty)
             if (ips.any { !IPV4.matches(it) }) return ParseResult.Invalid("Invalid address in QR.")
+            if (mode == LinkMode.LAN && ips.isEmpty()) return ParseResult.Invalid("QR has no device address.")
             val port = query["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }
                 ?: return ParseResult.Invalid("Invalid port in QR.")
-            return ParseResult.Ok(PairingPayload(code, expires, keyText, fingerprint, ssid, passphrase, mac, ips.take(3), port))
+            return ParseResult.Ok(PairingPayload(code, expires, keyText, fingerprint, ssid, passphrase, mac, ips.take(3), port, mode))
         }
     }
 }
