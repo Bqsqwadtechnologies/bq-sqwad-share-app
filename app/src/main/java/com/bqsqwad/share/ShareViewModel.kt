@@ -830,6 +830,9 @@ class ShareViewModel @Inject constructor(
         val outgoing = staging.first.map { it.second } + staging.third
         pendingUris.value = staging.second
         if (outgoing.isEmpty()) return@launch
+        runCatching {
+            TransferService.update(context, "Preparing file transfer", 0L, outgoing.sumOf { it.bytes }, complete = false, keepAwake = true)
+        }
         outgoing.forEach { (file, mime, bytes, displayName) ->
             val row = TransferEntity(
                 direction = "SEND",
@@ -923,10 +926,15 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun updateTransferServiceIfIdle() {
-        val idle = activeResumableTransfers.isEmpty() &&
+        val noTransferWork = activeResumableTransfers.isEmpty() &&
             pendingOutgoingQueue.isEmpty() &&
-            incomingTransferMimes.isEmpty() &&
-            receiveExpiresAt.value == 0L
+            incomingTransferMimes.isEmpty()
+        if (noTransferWork && transferServiceActive.get() && receiveExpiresAt.value > 0L) {
+            runCatching {
+                TransferService.update(context, "Connected — ready for files", 0L, 0L, complete = false, keepAwake = false)
+            }
+        }
+        val idle = noTransferWork && receiveExpiresAt.value == 0L
         if (idle && transferServiceActive.compareAndSet(true, false)) {
             runCatching {
                 TransferService.update(context, "Transfers complete", 0L, 0L, complete = true, showCompletionNotification = settingsState.value.notifications)
@@ -1069,6 +1077,9 @@ class ShareViewModel @Inject constructor(
                     }
                     incomingTransferMimes[offer.transferId] = offer.mime
                     incomingTransferCount.value = incomingTransferMimes.size
+                    runCatching {
+                        TransferService.update(context, "Receiving ${offer.displayName}", 0L, offer.totalBytes, complete = false, keepAwake = true)
+                    }
                     val offset = try {
                         withContext(Dispatchers.IO) {
                             resumableReceiver.begin(ResumableFileReceiver.Offer(
