@@ -23,7 +23,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -833,8 +833,11 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                         if (apkFiles.isEmpty()) {
                                             Toast.makeText(context, "The selected apps do not have readable APK files.", Toast.LENGTH_LONG).show()
                                         } else {
-                                            vm.queueLocalFiles(apkFiles, autoSend = true)
-                                            if (connectedPeers.isEmpty()) {
+                                            vm.queueLocalFiles(apkFiles, autoSend = false)
+                                            val connectedPeer = connectedPeers.firstOrNull()
+                                            if (connectedPeer != null) {
+                                                vm.sendQueuedFiles(connectedPeer)
+                                            } else {
                                                 nav.navigate("send") { launchSingleTop = true }
                                             }
                                         }
