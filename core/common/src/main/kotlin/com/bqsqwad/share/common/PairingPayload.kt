@@ -56,18 +56,13 @@ data class PairingPayload(
             if (!text.startsWith("bqsqwad://pair?")) {
                 return ParseResult.Invalid("This is not a BQ Sqwad Share connection QR code.")
             }
-            if (text.length > 4096) return ParseResult.Invalid("This QR code is too large to be a valid connection code.")
             val query = HashMap<String, String>()
             for (part in text.substringAfter('?').split('&')) {
                 val index = part.indexOf('=')
-                if (index <= 0) return ParseResult.Invalid("This QR code contains an invalid field.")
-                val name = part.substring(0, index)
-                if (name.isBlank() || name in query) {
-                    return ParseResult.Invalid("This QR code contains a duplicated or invalid field.")
-                }
+                if (index <= 0) continue
                 val value = runCatching { URLDecoder.decode(part.substring(index + 1), "UTF-8") }.getOrNull()
                     ?: return ParseResult.Invalid("This QR code is damaged. Ask the other phone to refresh it.")
-                query[name] = value
+                query[part.substring(0, index)] = value
             }
             if (query["v"] != "2" && query["v"] != "3") return ParseResult.Invalid("This QR code is from an older version. Update both phones.")
             val code = query["c"].orEmpty()
@@ -81,12 +76,7 @@ data class PairingPayload(
                 key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
             }.getOrDefault(false)
             if (!keyValid) return ParseResult.Invalid("This QR code failed the security check.")
-            val mode = if (query["v"] == "2") {
-                LinkMode.P2P
-            } else {
-                LinkMode.entries.firstOrNull { it.wire == query["md"] }
-                    ?: return ParseResult.Invalid("This QR code uses an unsupported connection mode. Ask the other phone to refresh it.")
-            }
+            val mode = if (query["v"] == "2") LinkMode.P2P else LinkMode.from(query["md"])
             val ssid = query["s"].orEmpty()
             val passphrase = query["p"].orEmpty()
             when (mode) {
