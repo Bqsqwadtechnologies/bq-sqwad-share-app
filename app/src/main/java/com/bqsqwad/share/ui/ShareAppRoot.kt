@@ -974,7 +974,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 locationIsEnabled,
                 nearbyGranted,
             ),
-            ConnectionRole.HOST,
+            if (autoSendOnConnect) ConnectionRole.HOST else ConnectionRole.JOINER,
         )
     }
 
