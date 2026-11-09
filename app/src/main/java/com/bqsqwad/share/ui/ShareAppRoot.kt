@@ -1095,7 +1095,10 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         if (permissionsOk && !secureReady && !joinBusy) {
             OutlinedButton(
                 onClick = {
-                    if (!wifiIsEnabled) {
+                    if (android.os.Build.VERSION.SDK_INT <= 32 && !locationIsEnabled) {
+                        Toast.makeText(context, "Turn Location ON (Android needs it for nearby Wi-Fi).", Toast.LENGTH_LONG).show()
+                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    } else if (!wifiIsEnabled) {
                         Toast.makeText(context, "Turn Wi-Fi ON on this phone to join.", Toast.LENGTH_LONG).show()
                         context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                     } else {
