@@ -1083,7 +1083,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
-        connectivityAdvice.forEach { advice ->
+        connectivityAdvice.filter { it.action != SettingsAction.APP_PERMISSIONS }.forEach { advice ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1197,10 +1197,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             else -> {
                 if (autoSendOnConnect) {
                     if (!locationIsEnabled) {
-                        Text("Turn on your phone's Location toggle to prepare your connection, just like nearby sharing apps.")
-                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
-                            Text("Turn on Location")
-                        }
+                        Text("Turn on Location using the control above to prepare your connection.")
                     } else {
                         Text("Preparing your unique connection QR code…")
                         Button(onClick = { vm.startSendSession() }, enabled = permissionsOk && !hostBusy) {
@@ -1210,15 +1207,8 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 } else {
                     Text("Ready to receive files")
                     Text("Turn on Wi-Fi and Location, then scan the QR code displayed on the sending phone.")
-                    if (!wifiIsEnabled) {
-                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Turn on Wi-Fi")
-                        }
-                    }
-                    if (!locationIsEnabled) {
-                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Turn on Location")
-                        }
+                    if (!wifiIsEnabled || !locationIsEnabled) {
+                        Text("Use the Wi-Fi and Location controls above, then open the scanner.")
                     }
                     if (wifiIsEnabled && locationIsEnabled && permissionsOk) {
                         Button(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
