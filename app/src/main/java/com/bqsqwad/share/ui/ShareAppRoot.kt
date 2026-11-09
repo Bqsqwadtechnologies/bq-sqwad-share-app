@@ -715,6 +715,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val homeHaptics = LocalHapticFeedback.current
     val adsAllowed by ads.canRequestAdsState.collectAsState()
     val transferHistory by vm.history.collectAsState()
+    val connectedPeers by vm.connectedPeerIds.collectAsState()
     val incomingCount by vm.incomingTransferCount.collectAsState()
     val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
     val outgoingCount = activeOutgoing.size
@@ -831,7 +832,9 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             Toast.makeText(context, "The selected apps do not have readable APK files.", Toast.LENGTH_LONG).show()
                                         } else {
                                             vm.queueLocalFiles(apkFiles, autoSend = true)
-                                            nav.navigate("send")
+                                            if (connectedPeers.isEmpty()) {
+                                                nav.navigate("send") { launchSingleTop = true }
+                                            }
                                         }
                                     }) {
                                         Icon(Icons.Filled.Send, contentDescription = "Send selected apps")
