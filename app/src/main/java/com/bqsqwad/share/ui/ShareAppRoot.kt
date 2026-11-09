@@ -192,11 +192,9 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             }
         }
     }
-    LaunchedEffect(settings?.ageConfirmed) {
-        if (settings?.ageConfirmed == true) {
-            // A consent SDK startup failure must not take down the main activity.
-            runCatching { ads.startConsent(activity) {} }
-        }
+    LaunchedEffect(Unit) {
+        // Consent is handled by the UMP flow itself; do not block app access behind a self-declared age prompt.
+        runCatching { ads.startConsent(activity) {} }
     }
     val dark = settings?.themeMode == "dark"
     val systemHaptics = LocalHapticFeedback.current
@@ -210,10 +208,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
         CompositionLocalProvider(LocalHapticFeedback provides appHaptics) {
         if (settings == null) {
             Column(Modifier.fillMaxSize().padding(24.dp)) { Text(stringResource(R.string.app_name)) }
-        } else if (!settings.ageConfirmed) {
-            AgeGate { vm.confirmAge() }
         } else {
-            OneTimePermissionRequest()
             val nav = rememberNavController()
             val adFree = settings.adFreeUntil > System.currentTimeMillis()
             val backStackEntry by nav.currentBackStackEntryAsState()
@@ -959,7 +954,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     val queuedUris by vm.pendingUris.collectAsState()
     val queuedFiles by vm.pendingLocalFiles.collectAsState()
     val autoSend by vm.autoSendPending.collectAsState()
-    var permissionsOk by remember { mutableStateOf(AppPermissions.coreGranted(context)) }
+    var permissionsOk by remember { mutableStateOf(AppPermissions.connectionGranted(context)) }
     var nearbyGranted by remember { mutableStateOf(nearbyPermissionGranted(context)) }
     var wifiIsEnabled by remember { mutableStateOf(wifiEnabled(context)) }
     var locationIsEnabled by remember { mutableStateOf(locationServicesEnabled(context)) }
@@ -981,7 +976,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                permissionsOk = AppPermissions.coreGranted(context)
+                permissionsOk = AppPermissions.connectionGranted(context)
                 nearbyGranted = nearbyPermissionGranted(context)
                 wifiIsEnabled = wifiEnabled(context)
                 locationIsEnabled = locationServicesEnabled(context)
@@ -1043,7 +1038,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                             SettingsAction.WIFI -> context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                             SettingsAction.LOCATION -> context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                             SettingsAction.APP_PERMISSIONS -> {
-                                val missing = AppPermissions.missingCore(context)
+                                val missing = AppPermissions.missingConnection(context)
                                 if (missing.isNotEmpty()) permissionLauncher.launch(missing)
                             }
                             SettingsAction.NONE -> Unit
@@ -1168,19 +1163,6 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
 }
 
 @Composable
-private fun OneTimePermissionRequest() {
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-    LaunchedEffect(Unit) {
-        val prefs = context.getSharedPreferences("bq_permissions", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("asked_v1", false)) {
-            prefs.edit().putBoolean("asked_v1", true).apply()
-            val missing = AppPermissions.missingAll(context)
-            if (missing.isNotEmpty()) launcher.launch(missing)
-        }
-    }
-}
-
 @Composable
 private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
