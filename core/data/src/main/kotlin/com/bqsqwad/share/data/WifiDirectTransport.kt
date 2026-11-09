@@ -403,22 +403,44 @@ class WifiDirectTransport @Inject constructor(
     }
 
     suspend fun join(target: JoinTarget): Boolean = withContext(Dispatchers.IO) {
-        checkAvailable()
-        register()
         _error.value = null
         _joinStatus.value = ""
+        if (target.hostIps.isNotEmpty() && isOnWifiLan()) {
+            _joinStatus.value = "Connecting over the shared Wi-Fi..."
+            if (target.hostIps.any { connectClientSocket(it, target.port, null, 1_500) }) {
+                _joinStatus.value = ""
+                return@withContext true
+            }
+        }
+        when (target.mode) {
+            LinkMode.LAN -> {
+                _joinStatus.value = ""
+                _error.value = "Join the other phone hotspot in Wi-Fi settings, then scan again."
+                false
+            }
+            LinkMode.AP -> {
+                if (Build.VERSION.SDK_INT < 29) {
+                    _joinStatus.value = ""
+                    _error.value = "Open Wi-Fi settings, join " + target.ssid + " with the password shown on the other phone, then scan again."
+                    false
+                } else {
+                    _joinStatus.value = "Approve the Android Wi-Fi prompt to finish connecting..."
+                    val connected = joinViaSpecifier(target)
+                    _joinStatus.value = ""
+                    if (!connected) _error.value = "Could not join the hotspot. Keep phones close and try again."
+                    connected
+                }
+            }
+            LinkMode.P2P -> joinP2p(target)
+        }
+    }
+
+    private suspend fun joinP2p(target: JoinTarget): Boolean {
+        checkAvailable()
+        register()
         removeGroup()
         delay(250L)
         stopDiscovery()
-        if (target.hostIps.isNotEmpty() && isOnWifiLan()) {
-            _joinStatus.value = "Connecting over your Wi-Fi network..."
-            for (ip in target.hostIps) {
-                if (connectClientSocket(ip, target.port, null, 1_500)) {
-                    _joinStatus.value = ""
-                    return@withContext true
-                }
-            }
-        }
         _joinStatus.value = "Joining the other phone directly..."
         var p2pConnected = false
         if (Build.VERSION.SDK_INT >= 29) {
@@ -431,7 +453,7 @@ class WifiDirectTransport @Inject constructor(
         }
         if (p2pConnected && withTimeoutOrNull(12_000L) { linkReady.first { it } } != null) {
             _joinStatus.value = ""
-            return@withContext true
+            return true
         }
         if (Build.VERSION.SDK_INT >= 29) {
             removeGroup()
@@ -439,14 +461,13 @@ class WifiDirectTransport @Inject constructor(
             _joinStatus.value = "Approve the Android Wi-Fi prompt to finish connecting..."
             if (joinViaSpecifier(target)) {
                 _joinStatus.value = ""
-                return@withContext true
+                return true
             }
         }
         _joinStatus.value = ""
         _error.value = "Could not connect. Keep both phones close, turn Wi-Fi on, and scan again."
-        false
+        return false
     }
-
     @androidx.annotation.RequiresApi(29)
     private suspend fun joinViaSpecifier(target: JoinTarget): Boolean = suspendCancellableCoroutine { continuation ->
         val once = AtomicBoolean(false)
@@ -457,7 +478,8 @@ class WifiDirectTransport @Inject constructor(
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 executor.execute {
-                    val success = connectClientSocket("192.168.49.1", target.port, network, 4_000)
+                    val candidates = (listOfNotNull(gatewayOf(network)) + target.hostIps + "192.168.49.1").distinct()
+                    val success = candidates.any { connectClientSocket(it, target.port, network, 4_000) }
                     if (once.compareAndSet(false, true) && continuation.isActive) continuation.resume(success)
                     runCatching { cm.unregisterNetworkCallback(this) }
                     if (externalNetworkCallback === this) externalNetworkCallback = null
@@ -522,6 +544,7 @@ class WifiDirectTransport @Inject constructor(
         runCatching { externalNetworkCallback?.let { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
         externalNetworkCallback = null
         externalLink.set(false)
+        serverOnlyMode.set(false)
         runCatching { p2pManager().removeGroup(p2pChannel(), quietListener()) }
         _connected.value = false
         _groupInfo.value = null
@@ -555,7 +578,7 @@ class WifiDirectTransport @Inject constructor(
     }
 
     private fun requestConnectionInfo() {
-        if (!hasWifiPermission() || closed.get()) return
+        if (!hasWifiPermission() || closed.get() || serverOnlyMode.get()) return
         runCatching {
             p2pManager().requestConnectionInfo(p2pChannel()) { info ->
             if (info == null || closed.get() || externalLink.get()) return@requestConnectionInfo
@@ -803,7 +826,7 @@ class WifiDirectTransport @Inject constructor(
     fun closeLink() {
         synchronized(lock) { runCatching { activeLink?.close() }; activeLink = null }
         _linkReady.value = false
-        externalLink.set(false)
+        if (!serverOnlyMode.get()) externalLink.set(false)
         releaseWifiLock()
         _connectionStage.value = if (_connected.value) ConnectionStage.GROUP_CONNECTED else ConnectionStage.IDLE
     }
