@@ -1013,7 +1013,7 @@ private fun HomeConnectionDock(
     var expanded by remember { mutableStateOf(false) }
     if (!visible) return
     Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp, top = 4.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 0.dp, top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
