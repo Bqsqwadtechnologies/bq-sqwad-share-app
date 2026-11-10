@@ -98,13 +98,6 @@ private object QrScannerResources {
             Thread(runnable, "bq-qr-analyzer").apply { isDaemon = true }
         }
     }
-    val scanner: BarcodeScanner by lazy {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .build(),
-        )
-    }
 }
 
 @Composable
@@ -184,7 +177,35 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     }
 
     val executor = QrScannerResources.analyzerExecutor
-    val scanner: BarcodeScanner = QrScannerResources.scanner
+    // Some devices/ML Kit runtime combinations throw during client construction.
+    // Keep that failure inside the scanner screen and offer the independent Play-services scanner.
+    val scannerInitialization = remember {
+        runCatching {
+            BarcodeScanning.getClient(
+                BarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                    .build(),
+            )
+        }
+    }
+    val scanner: BarcodeScanner? = scannerInitialization.getOrNull()
+    if (scanner == null) {
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("The built-in QR scanner is unavailable on this device.")
+            Text(
+                scannerInitialization.exceptionOrNull()?.localizedMessage ?: "Use the Google scanner instead.",
+                color = MaterialTheme.colorScheme.error,
+            )
+            Button(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
+                Text("Scan with Google scanner")
+            }
+        }
+        return
+    }
     val active = remember { AtomicBoolean(true) }
     val processing = remember { AtomicBoolean(false) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
