@@ -76,3 +76,28 @@ These checks require physical Android devices. They were not run by GitHub Actio
 - Google Play Console declarations, store listing, target audience, and final upload acceptance must be completed by the account owner.
 
 This report is an evidence record, not a security certification, legal opinion, or Google Play approval.
+
+## QR scanner and connectivity follow-up — 10 November 2026
+
+### Source changes now present on main
+- CameraX 1.6.2 replaces 1.4.1 across the CameraX artifacts. ML Kit bundled barcode scanning remains 17.3.0.
+- ImageAnalysis uses a 16:9 ResolutionSelector and a filter that prefers candidates nearest 1280×720 while capping at 1920×1080 where such candidates are available.
+- Google Code Scanner 16.1.0 is integrated as a fallback, with install-time module download metadata. Its scan result uses the same payload validation and join callback as CameraX.
+- A next-launch crash report dialog reads `filesDir/last_crash.txt`; selected Android process exit reasons are persisted when no report file exists.
+- Location-services advice/gating is limited to API 32 and below. Unit tests cover API 32 and API 33–36.
+- Hotspot detection no longer treats `wlan1` alone as a hotspot; LAN mode requires a usable local IPv4 address before it is selected.
+- Pairing payload encoding compacts the fingerprint and only includes host MAC for P2P.
+- Target SDK 36 now carries the requested warning not to raise to 37 without implementing and requesting `ACCESS_LOCAL_NETWORK`.
+
+### Device-only checks — NOT RUN
+- The scanner has not been opened on a physical handset with the new CameraX version. Three consecutive scans, rapid Back/navigation, camera permission denial, and Google scanner fallback remain unverified.
+- Android API 8/9, 12, 13/14, 15 (including 16 KB page-size), 16, and 17 device matrix remains untested.
+- Android 13+ with Location OFF and Android 12L or lower with Location OFF remain untested on device.
+- P2P, app-owned AP, existing hotspot/LAN, and 200 MB transfer tests remain untested.
+- Home dock source placement is bottom-of-Column after HorizontalPager, but device position after fresh install/rotation/selection clearing and overlap with any bottom banner remain unverified. No device screenshot is available; none is fabricated here.
+- Release minification/R8 scanner execution remains unverified until a release build and handset scan are completed.
+
+### Crash root cause
+**Not reproduced / not yet diagnosed.** No unmodified handset stack trace has been received. CameraX 1.6.2 addresses a documented Android 17 bindToLifecycle crash class, but there is no evidence yet that this exact issue caused the reported app closure. The next-launch report dialog is intended to collect evidence if the failure recurs.
+
+Google Code Scanner uses an unbundled Play-services module. Google Play services may download that module the first time it is needed if it was not downloaded during app installation. This module download does not add a cloud or internet transfer path to BQ Sqwad Share's local file-transfer protocol.
