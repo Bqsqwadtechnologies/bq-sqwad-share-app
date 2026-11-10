@@ -30,7 +30,7 @@ class PairingPayloadTest {
 
     @Test fun qrEncodingCompactsFingerprintAndOmitsNonP2pMac() {
         LinkMode.entries.filter { it != LinkMode.P2P }.forEach { mode ->
-            val encoded = sample(mode = mode).encode()
+            val encoded = sample(mode = mode).copy(hostMac = "02:11:22:33:44:55").encode()
             assertTrue(!encoded.substringAfter("&f=").substringBefore("&").contains("%20"))
             assertTrue(!encoded.contains("&m="))
         }
