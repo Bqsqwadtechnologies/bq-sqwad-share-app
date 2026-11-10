@@ -170,86 +170,62 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     .build()
                                 imageAnalysis = analysis
                                 analysis.setAnalyzer(executor) { proxy ->
-                                    // CameraX may dispatch a queued frame after navigation. Check
-                                    // the route and reserve the analyzer before reading proxy.image.
-                                    val frameClosed = AtomicBoolean(false)
-                                    fun closeFrame() {
-                                        if (frameClosed.compareAndSet(false, true)) {
-                                            runCatching { proxy.close() }
-                                        }
-                                    }
-
-                                    if (!active.get() || completed.get() ||
+                                    val mediaImage = proxy.image
+                                    if (mediaImage == null || !active.get() || completed.get() ||
                                         !processing.compareAndSet(false, true)
                                     ) {
-                                        closeFrame()
+                                        proxy.close()
                                     } else {
+                                        val frameClosed = AtomicBoolean(false)
+                                        fun closeFrame() {
+                                            if (frameClosed.compareAndSet(false, true)) runCatching { proxy.close() }
+                                        }
                                         try {
-                                            if (!active.get() || completed.get()) {
-                                                processing.set(false)
-                                                closeFrame()
-                                            } else {
-                                                val mediaImage = proxy.image
-                                                if (mediaImage == null) {
-                                                    processing.set(false)
-                                                    closeFrame()
-                                                } else {
-                                                    val rotation = proxy.imageInfo.rotationDegrees
-                                                    val input = InputImage.fromMediaImage(mediaImage, rotation)
-                                                    scanner.process(input)
-                                                        .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
-                                                            if (!active.get() || completed.get()) return@addOnSuccessListener
-                                                            val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
-                                                                ?: return@addOnSuccessListener
-                                                            when (val parsed = PairingPayload.parse(raw)) {
-                                                                is PairingPayload.ParseResult.Ok -> {
-                                                                    val code = parsed.payload.code
-                                                                    if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
-                                                                        error = "Connection code does not match this QR. Check the code and scan again."
-                                                                    } else if (completed.compareAndSet(false, true)) {
-                                                                        val failure = runCatching { currentScanCallback(raw) }
-                                                                            .getOrElse { it.localizedMessage ?: "Could not start the connection. Please scan again." }
-                                                                        if (failure != null) {
-                                                                            completed.set(false)
-                                                                            error = failure
-                                                                        } else {
-                                                                            error = null
-                                                                        }
-                                                                    }
-                                                                }
-                                                                PairingPayload.ParseResult.Expired -> {
-                                                                    error = "This connection QR code has expired. Refresh it on the other phone."
-                                                                }
-                                                                is PairingPayload.ParseResult.Invalid -> {
-                                                                    error = parsed.reason
+                                            val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
+                                            scanner.process(input)
+                                                .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
+                                                    if (!active.get() || completed.get()) return@addOnSuccessListener
+                                                    val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                                                         ?: return@addOnSuccessListener
+                                                    when (val parsed = PairingPayload.parse(raw)) {
+                                                        is PairingPayload.ParseResult.Ok -> {
+                                                            val code = parsed.payload.code
+                                                            if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
+                                                                error = "Connection code does not match this QR. Check the code and scan again."
+                                                            } else if (completed.compareAndSet(false, true)) {
+                                                                val failure = runCatching { currentScanCallback(raw) }
+                                                                    .getOrElse { it.localizedMessage ?: "Could not start the connection. Please scan again." }
+                                                                if (failure != null) {
+                                                                    completed.set(false)
+                                                                    error = failure
+                                                                } else {
+                                                                    error = null
                                                                 }
                                                             }
                                                         }
-                                                        .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
-                                                            if (active.get()) error = failure.localizedMessage ?: "Unable to read QR code."
+                                                        PairingPayload.ParseResult.Expired -> {
+                                                            error = "This connection QR code has expired. Refresh it on the other phone."
                                                         }
-                                                        .addOnCompleteListener {
-                                                            processing.set(false)
-                                                            closeFrame()
+                                                        is PairingPayload.ParseResult.Invalid -> {
+                                                            error = parsed.reason
                                                         }
+                                                    }
                                                 }
-                                            }
+                                                .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
+                                                    if (active.get()) error = failure.localizedMessage ?: "Unable to read QR code."
+                                                }
+                                                .addOnCompleteListener {
+                                                    processing.set(false)
+                                                    closeFrame()
+                                                }
                                         } catch (failure: Exception) {
                                             processing.set(false)
                                             closeFrame()
                                             ContextCompat.getMainExecutor(viewContext).execute {
-                                                if (active.get()) {
-                                                    error = failure.localizedMessage ?: "Unable to process camera frame."
-                                                }
+                                                if (active.get()) error = failure.localizedMessage ?: "Unable to process camera frame."
                                             }
                                         }
                                     }
-                                }
-                                // The AndroidView can be disposed while CameraX is still resolving
-                                // its provider. Never bind a camera after leaving the scanner route.
-                                if (!active.get() || !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                                    analysis.clearAnalyzer()
-                                    return@addListener
                                 }
                                 provider.unbindAll()
                                 val boundCamera = provider.bindToLifecycle(
@@ -258,10 +234,6 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     preview,
                                     analysis,
                                 )
-                                if (!active.get() || !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                                    runCatching { provider.unbind(preview, analysis) }
-                                    return@addListener
-                                }
                                 camera = boundCamera
                                 torchAvailable = boundCamera.cameraInfo.hasFlashUnit()
                                 if (torchEnabled && torchAvailable) boundCamera.cameraControl.enableTorch(true)
