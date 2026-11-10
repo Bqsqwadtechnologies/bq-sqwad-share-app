@@ -24,7 +24,15 @@ class PairingPayloadTest {
             val payload = sample(mode = mode)
             val result = PairingPayload.parse(payload.encode())
             assertTrue(result is PairingPayload.ParseResult.Ok)
-            assertEquals(payload, (result as PairingPayload.ParseResult.Ok).payload)
+            assertEquals(payload.copy(fingerprint = payload.fingerprint.replace(" ", "")), (result as PairingPayload.ParseResult.Ok).payload)
+        }
+    }
+
+    @Test fun qrEncodingCompactsFingerprintAndOmitsNonP2pMac() {
+        LinkMode.entries.filter { it != LinkMode.P2P }.forEach { mode ->
+            val encoded = sample(mode = mode).encode()
+            assertTrue(!encoded.substringAfter("&f=").substringBefore("&").contains("%20"))
+            assertTrue(!encoded.contains("&m="))
         }
     }
 
