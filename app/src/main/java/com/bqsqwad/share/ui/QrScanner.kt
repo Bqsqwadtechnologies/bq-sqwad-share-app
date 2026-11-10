@@ -2,7 +2,6 @@ package com.bqsqwad.share.ui
 
 import android.Manifest
 import android.content.Context
-import android.util.Size
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
