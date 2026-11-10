@@ -22,8 +22,10 @@ class ConnectivityAdvisorTest {
         assertTrue(advice.any { it.action == SettingsAction.LOCATION })
     }
     @Test fun android13AndAboveDoesNotRequireLocationServices() {
-        val advice = ConnectivityAdvisor.evaluate(ConnectivitySnapshot(33, true, false, false, true), ConnectionRole.HOST)
-        assertTrue(advice.none { it.action == SettingsAction.LOCATION })
+        listOf(33, 34, 35, 36).forEach { api ->
+            val advice = ConnectivityAdvisor.evaluate(ConnectivitySnapshot(api, true, false, false, true), ConnectionRole.HOST)
+            assertTrue(advice.none { it.action == SettingsAction.LOCATION })
+        }
     }
     @Test fun missingNearbyPermissionIsActionable() {
         val advice = ConnectivityAdvisor.evaluate(ConnectivitySnapshot(34, true, false, true, false), ConnectionRole.HOST)
