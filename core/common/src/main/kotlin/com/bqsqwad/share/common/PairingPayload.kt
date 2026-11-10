@@ -28,11 +28,11 @@ data class PairingPayload(
             append("&c=").append(code)
             append("&e=").append(expiresAt)
             append("&k=").append(e(key))
-            append("&f=").append(e(fingerprint))
+            append("&f=").append(e(fingerprint.replace(" ", "")))
             append("&md=").append(mode.wire)
             if (ssid.isNotBlank()) append("&s=").append(e(ssid))
             if (passphrase.isNotBlank()) append("&p=").append(e(passphrase))
-            if (hostMac.isNotBlank()) append("&m=").append(e(hostMac))
+            if (mode == LinkMode.P2P && hostMac.isNotBlank()) append("&m=").append(e(hostMac))
             if (hostIps.isNotEmpty()) append("&ip=").append(e(hostIps.joinToString(",")))
             append("&port=").append(port)
         }
