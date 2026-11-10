@@ -986,7 +986,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 7 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
             }
-            }            Box(Modifier.align(Alignment.BottomCenter)) {
+            }
+            Box(Modifier.align(Alignment.BottomCenter)) {
             HomeConnectionDock(
                 remainingSendBytes = remainingSendBytes,
                 outgoingCount = outgoingCount,
