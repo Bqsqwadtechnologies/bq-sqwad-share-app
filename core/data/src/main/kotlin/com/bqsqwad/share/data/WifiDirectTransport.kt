@@ -324,14 +324,23 @@ class WifiDirectTransport @Inject constructor(
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
     }.getOrDefault(false)
-    fun isHotspotActive(): Boolean = runCatching {
-        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
-        java.util.Collections.list(interfaces).any { nic ->
-            nic.isUp && !nic.isLoopback &&
-                listOf("ap", "swlan", "softap", "wlan1").any { nic.name.startsWith(it, true) } &&
-                java.util.Collections.list(nic.inetAddresses).any { it is Inet4Address && it.isSiteLocalAddress }
-        }
-    }.getOrDefault(false)
+    fun isHotspotActive(): Boolean {
+        val hotspotPrefixes = listOf("ap", "swlan", "softap")
+        val viaInterface = runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
+            java.util.Collections.list(interfaces).any { nic ->
+                nic.isUp && !nic.isLoopback &&
+                    hotspotPrefixes.any { nic.name.startsWith(it, ignoreCase = true) } &&
+                    java.util.Collections.list(nic.inetAddresses).any { it is Inet4Address && it.isSiteLocalAddress }
+            }
+        }.getOrDefault(false)
+        if (viaInterface && localIpv4Candidates().isNotEmpty()) return true
+        // OEM hotspot interface names vary; use the legacy framework signal only as a guarded fallback.
+        return runCatching {
+            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            WifiManager::class.java.getMethod("isWifiApEnabled").invoke(wifi) as Boolean
+        }.getOrDefault(false)
+    }
 
     fun startServerOnly() {
         check(!closed.get()) { "The local transfer service is closed." }
