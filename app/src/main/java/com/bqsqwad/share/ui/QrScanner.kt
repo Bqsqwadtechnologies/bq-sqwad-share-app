@@ -174,7 +174,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     if (mediaImage == null || !active.get() || completed.get() ||
                                         !processing.compareAndSet(false, true)
                                     ) {
-                                        proxy.close()
+                                        runCatching { proxy.close() }
                                     } else {
                                         val frameClosed = AtomicBoolean(false)
                                         fun closeFrame() {
@@ -227,6 +227,12 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                         }
                                     }
                                 }
+                                // The AndroidView can be disposed while CameraX is still resolving
+                                // its provider. Never bind a camera after leaving the scanner route.
+                                if (!active.get() || !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                    analysis.clearAnalyzer()
+                                    return@addListener
+                                }
                                 provider.unbindAll()
                                 val boundCamera = provider.bindToLifecycle(
                                     lifecycleOwner,
@@ -234,6 +240,10 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     preview,
                                     analysis,
                                 )
+                                if (!active.get() || !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                    runCatching { provider.unbind(preview, analysis) }
+                                    return@addListener
+                                }
                                 camera = boundCamera
                                 torchAvailable = boundCamera.cameraInfo.hasFlashUnit()
                                 if (torchEnabled && torchAvailable) boundCamera.cameraControl.enableTorch(true)
