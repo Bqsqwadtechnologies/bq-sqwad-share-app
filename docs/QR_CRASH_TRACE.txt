@@ -94,3 +94,12 @@ Follow-up source changes — 9 November 2026
 - The exact phone crash exception/file/line remains unconfirmed because no
   physical-device adb capture is available. Do not describe the crash as
   conclusively diagnosed until that trace is recorded.
+
+Follow-up changes — 10 November 2026
+------------------------------------
+- CameraX was upgraded from 1.4.1 to 1.6.2. Google documents that CameraX 1.6.0 fixed a bindToLifecycle crash on certain Android 17/API 37 devices exposing previously unknown dynamic-range profiles; the upgrade is preventative evidence, not proof that this was the affected phone's root cause.
+- ImageAnalysis now requests a 16:9 candidate nearest 1280×720, excluding candidates above 1920×1080 where capped candidates exist.
+- Added Google Code Scanner fallback (Play services SDK 16.1.0) for camera-permission denial and CameraX error states. Both scanner paths pass the raw value through the same PairingPayload parser and join callback. Google Play services may fetch the unbundled scanner module on first use.
+- Added a next-launch report dialog for the app-private crash report and selected Android process exit reasons. Native crashes and OS kills may still leave incomplete information; a missing report does not prove no crash occurred.
+- The crash root cause remains **unconfirmed**. No handset trace, screenshot, or real-device reproduction has been provided. CameraX 1.6.2 and the fallback are code changes awaiting device verification.
+- The latest GitHub Actions result must be recorded separately from physical-device acceptance. CI can verify compilation/tests/artifact creation, not camera hardware, native crash behaviour, or real phone-to-phone transfers.
