@@ -1207,6 +1207,8 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     var nearbyGranted by remember { mutableStateOf(nearbyPermissionGranted(context)) }
     var wifiIsEnabled by remember { mutableStateOf(wifiEnabled(context)) }
     var locationIsEnabled by remember { mutableStateOf(locationServicesEnabled(context)) }
+    val locationRequired = android.os.Build.VERSION.SDK_INT <= 32
+    val locationOk = !locationRequired || locationIsEnabled
     var hotspotIsActive by remember { mutableStateOf(vm.wifiDirect.isHotspotActive()) }
     var remainingSeconds by remember { mutableStateOf(0L) }
     val connectivityAdvice = remember(wifiIsEnabled, locationIsEnabled, hotspotIsActive, nearbyGranted) {
@@ -1240,8 +1242,8 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
     }
 
     // Only the Send screen advertises a session. Receive must never create a competing host.
-    LaunchedEffect(permissionsOk, locationIsEnabled, autoSendOnConnect) {
-        if (autoSendOnConnect && permissionsOk && locationIsEnabled && scanned.isBlank() && !secureReady && !joinBusy &&
+    LaunchedEffect(permissionsOk, locationOk, autoSendOnConnect) {
+        if (autoSendOnConnect && permissionsOk && locationOk && scanned.isBlank() && !secureReady && !joinBusy &&
             (qr.isBlank() || expiresAt <= System.currentTimeMillis())
         ) vm.startSendSession()
     }
@@ -1308,11 +1310,11 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             }
         }
         when {
-            autoSendOnConnect && !locationIsEnabled -> {
+            autoSendOnConnect && !locationOk -> {
                 Text("Turn on Location using the control above to display your unique connection QR code.")
             }
-            !autoSendOnConnect && (!wifiIsEnabled || !locationIsEnabled) -> {
-                Text("Turn on Wi-Fi and Location using the controls above before opening the scanner.")
+            !autoSendOnConnect && (!wifiIsEnabled || !locationOk) -> {
+                Text(if (locationRequired) "Turn on Wi-Fi and Location using the controls above before opening the scanner." else "Turn on Wi-Fi using the control above before opening the scanner.")
             }
             !permissionsOk -> {
                 Text("Android requires Nearby devices access so BQ Sqwad Share can establish the local phone-to-phone connection.")
@@ -1389,7 +1391,7 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             }
             else -> {
                 if (autoSendOnConnect) {
-                    if (!locationIsEnabled) {
+                    if (!locationOk) {
                         Text("Turn on Location using the control above to prepare your connection.")
                     } else {
                         Text("Preparing your unique connection QR code…")
@@ -1399,11 +1401,11 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                     }
                 } else {
                     Text("Ready to receive files")
-                    Text("Turn on Wi-Fi and Location, then scan the QR code displayed on the sending phone.")
-                    if (!wifiIsEnabled || !locationIsEnabled) {
-                        Text("Use the Wi-Fi and Location controls above, then open the scanner.")
+                    Text(if (locationRequired) "Turn on Wi-Fi and Location, then scan the QR code displayed on the sending phone." else "Turn on Wi-Fi, then scan the QR code displayed on the sending phone.")
+                    if (!wifiIsEnabled || !locationOk) {
+                        Text(if (locationRequired) "Use the Wi-Fi and Location controls above, then open the scanner." else "Use the Wi-Fi control above, then open the scanner.")
                     }
-                    if (wifiIsEnabled && locationIsEnabled && permissionsOk) {
+                    if (wifiIsEnabled && locationOk && permissionsOk) {
                         Button(onClick = { nav.navigate("scan") }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
                             Text("Open QR scanner")
