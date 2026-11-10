@@ -1,6 +1,8 @@
 package com.bqsqwad.share.ui
 
 import android.Manifest
+import android.content.Context
+import android.util.Size
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -8,6 +10,9 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionFilter
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -49,6 +54,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bqsqwad.share.common.PairingPayload
 import com.bqsqwad.share.design.QR_SIZE
 import com.bqsqwad.share.design.ScanFrame
+import com.google.android.gms.code_scanner.GmsBarcodeScannerOptions
+import com.google.android.gms.code_scanner.GmsBarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -57,6 +64,33 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+private val qrResolutionFilter = ResolutionFilter { supportedSizes, _ ->
+    val capped = supportedSizes.filter { it.width <= 1920 && it.height <= 1080 }.ifEmpty { supportedSizes }
+    capped.sortedBy { kotlin.math.abs(it.width * it.height - 1280 * 720) }
+}
+
+private fun startGoogleScanner(
+    context: Context,
+    onRaw: (String) -> Unit,
+    onError: (String) -> Unit,
+) {
+    val options = GmsBarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+        .enableAutoZoom()
+        .build()
+    runCatching {
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { barcode ->
+                barcode.rawValue?.let(onRaw) ?: onError("Empty QR code.")
+            }
+            .addOnFailureListener { failure ->
+                onError(failure.localizedMessage ?: "Google scanner is unavailable on this phone.")
+            }
+    }.onFailure { failure ->
+        onError(failure.localizedMessage ?: "Google scanner could not be started.")
+    }
+}
 
 /** Process-wide analyzer resources: CameraX may finish dispatching frames after a scanner screen is disposed. */
 private object QrScannerResources {
@@ -84,6 +118,30 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     var error by remember { mutableStateOf<String?>(null) }
     val currentExpectedCode by rememberUpdatedState(expectedCode)
     val currentScanCallback by rememberUpdatedState(onCodeScanned)
+    val completed = remember { AtomicBoolean(false) }
+    val handleRaw: (String) -> Unit = { raw ->
+        when (val parsed = PairingPayload.parse(raw)) {
+            is PairingPayload.ParseResult.Ok -> {
+                val code = parsed.payload.code
+                if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
+                    error = "Connection code does not match this QR. Check the code and scan again."
+                } else if (completed.compareAndSet(false, true)) {
+                    val failure = runCatching { currentScanCallback(raw) }
+                        .getOrElse { it.localizedMessage ?: "Could not start the connection. Please scan again." }
+                    if (failure != null) {
+                        completed.set(false)
+                        error = failure
+                    } else {
+                        error = null
+                    }
+                }
+            }
+            PairingPayload.ParseResult.Expired -> {
+                error = "This connection QR code has expired. Refresh it on the other phone."
+            }
+            is PairingPayload.ParseResult.Invalid -> error = parsed.reason
+        }
+    }
     var torchEnabled by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -115,9 +173,12 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
         ) {
             Text("Camera permission is required to scan a BQ Sqwad Share QR code.")
             Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+            if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+            Button(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
+                Text("Scan with Google scanner")
+            }
             if (error != null) {
                 Button(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Settings") }
-                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
             }
         }
         return
@@ -126,11 +187,11 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     val executor = QrScannerResources.analyzerExecutor
     val scanner: BarcodeScanner = QrScannerResources.scanner
     val active = remember { AtomicBoolean(true) }
-    val completed = remember { AtomicBoolean(false) }
     val processing = remember { AtomicBoolean(false) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var imageAnalysis by remember { mutableStateOf<ImageAnalysis?>(null) }
     var cameraAttempt by remember { mutableStateOf(0) }
+    var cameraStartFailures by remember { mutableStateOf(0) }
 
     DisposableEffect(lifecycleOwner, scanner, executor) {
         active.set(true)
@@ -166,6 +227,12 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                 cameraProvider = provider
                                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(surfaceProvider) }
                                 val analysis = ImageAnalysis.Builder()
+                                    .setResolutionSelector(
+                                        ResolutionSelector.Builder()
+                                            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                                            .setResolutionFilter(qrResolutionFilter)
+                                            .build(),
+                                    )
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                     .build()
                                 imageAnalysis = analysis
@@ -187,29 +254,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                                     if (!active.get() || completed.get()) return@addOnSuccessListener
                                                     val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                                                          ?: return@addOnSuccessListener
-                                                    when (val parsed = PairingPayload.parse(raw)) {
-                                                        is PairingPayload.ParseResult.Ok -> {
-                                                            val code = parsed.payload.code
-                                                            if (currentExpectedCode.isNotBlank() && currentExpectedCode != code) {
-                                                                error = "Connection code does not match this QR. Check the code and scan again."
-                                                            } else if (completed.compareAndSet(false, true)) {
-                                                                val failure = runCatching { currentScanCallback(raw) }
-                                                                    .getOrElse { it.localizedMessage ?: "Could not start the connection. Please scan again." }
-                                                                if (failure != null) {
-                                                                    completed.set(false)
-                                                                    error = failure
-                                                                } else {
-                                                                    error = null
-                                                                }
-                                                            }
-                                                        }
-                                                        PairingPayload.ParseResult.Expired -> {
-                                                            error = "This connection QR code has expired. Refresh it on the other phone."
-                                                        }
-                                                        is PairingPayload.ParseResult.Invalid -> {
-                                                            error = parsed.reason
-                                                        }
-                                                    }
+                                                    handleRaw(raw)
                                                 }
                                                 .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
                                                     if (active.get()) error = failure.localizedMessage ?: "Unable to read QR code."
@@ -227,7 +272,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                         }
                                     }
                                 }
-                                provider.unbindAll()
+                                runCatching { provider.unbindAll() }
                                 val boundCamera = provider.bindToLifecycle(
                                     lifecycleOwner,
                                     CameraSelector.DEFAULT_BACK_CAMERA,
@@ -235,13 +280,18 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     analysis,
                                 )
                                 camera = boundCamera
+                                cameraStartFailures = 0
                                 torchAvailable = boundCamera.cameraInfo.hasFlashUnit()
                                 if (torchEnabled && torchAvailable) boundCamera.cameraControl.enableTorch(true)
-                            } catch (failure: Exception) {
+                            } catch (failure: Throwable) {
+                                if (failure is kotlinx.coroutines.CancellationException || failure is OutOfMemoryError) throw failure
+                                cameraStartFailures += 1
                                 if (active.get()) error = failure.localizedMessage ?: "Unable to start the camera. Tap retry."
                             }
                             }, ContextCompat.getMainExecutor(viewContext))
-                        } catch (failure: Exception) {
+                        } catch (failure: Throwable) {
+                            if (failure is kotlinx.coroutines.CancellationException || failure is OutOfMemoryError) throw failure
+                            cameraStartFailures += 1
                             if (active.get()) error = failure.localizedMessage ?: "Camera is unavailable. Check camera permission and retry."
                         }
                     }
@@ -291,6 +341,11 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                     processing.set(false)
                     cameraAttempt += 1
                 }) { Text("Retry") }
+            }
+            if (error != null || cameraStartFailures >= 2) {
+                Button(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
+                    Text("Scan with Google scanner")
+                }
             }
         }
     }
