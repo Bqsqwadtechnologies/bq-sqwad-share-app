@@ -170,17 +170,25 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     .build()
                                 imageAnalysis = analysis
                                 analysis.setAnalyzer(executor) { proxy ->
-                                    val mediaImage = proxy.image
-                                    if (mediaImage == null || !active.get() || completed.get() ||
+                                    // Check the route and reserve the single in-flight frame before
+                                    // touching proxy.image. CameraX can dispatch a queued frame while
+                                    // this composable is leaving the screen.
+                                    val frameClosed = AtomicBoolean(false)
+                                    fun closeFrame() {
+                                        if (frameClosed.compareAndSet(false, true)) runCatching { proxy.close() }
+                                    }
+                                    if (!active.get() || completed.get() ||
                                         !processing.compareAndSet(false, true)
                                     ) {
-                                        runCatching { proxy.close() }
+                                        closeFrame()
                                     } else {
-                                        val frameClosed = AtomicBoolean(false)
-                                        fun closeFrame() {
-                                            if (frameClosed.compareAndSet(false, true)) runCatching { proxy.close() }
-                                        }
-                                        try {
+                                        val mediaImage = runCatching {
+                                            if (active.get() && !completed.get()) proxy.image else null
+                                        }.getOrNull()
+                                        if (mediaImage == null) {
+                                            processing.set(false)
+                                            closeFrame()
+                                        } else try {
                                             val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
                                             scanner.process(input)
                                                 .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
@@ -225,6 +233,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                                 if (active.get()) error = failure.localizedMessage ?: "Unable to process camera frame."
                                             }
                                         }
+                                    }
                                     }
                                 }
                                 // The AndroidView can be disposed while CameraX is still resolving
