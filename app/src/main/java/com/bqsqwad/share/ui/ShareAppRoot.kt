@@ -790,9 +790,10 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 }
             }
         }
-        HorizontalPager(
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            HorizontalPager(
             state = pagerState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             key = { it },
         ) { page ->
             when (page) {
@@ -987,14 +988,17 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
             }
         }
-        HomeConnectionDock(
-            remainingSendBytes = remainingSendBytes,
-            outgoingCount = outgoingCount,
-            incomingCount = incomingCount,
-            onSend = { nav.navigate("send") { launchSingleTop = true } },
-            onReceive = { nav.navigate("receive") { launchSingleTop = true } },
-            visible = selectedApps.isEmpty() && selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
-        )
+            Box(Modifier.align(Alignment.BottomCenter)) {
+            HomeConnectionDock(
+                remainingSendBytes = remainingSendBytes,
+                outgoingCount = outgoingCount,
+                incomingCount = incomingCount,
+                onSend = { nav.navigate("send") { launchSingleTop = true } },
+                onReceive = { nav.navigate("receive") { launchSingleTop = true } },
+                visible = selectedApps.isEmpty() && selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
+            )
+            }
+        }
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
     }
