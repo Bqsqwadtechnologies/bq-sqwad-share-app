@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private val qrResolutionFilter = ResolutionFilter { supportedSizes, _ ->
     val capped = supportedSizes.filter { it.width <= 1920 && it.height <= 1080 }.ifEmpty { supportedSizes }
-    capped.sortedBy { kotlin.math.abs(it.width * it.height - 1280 * 720) }
+    capped.sortedBy { kotlin.math.abs(it.width * it.height - 1280 * 720) }.toMutableList()
 }
 
 private fun startGoogleScanner(
