@@ -69,3 +69,14 @@ See `docs/VERIFICATION_REPORT.md` for the current CI evidence and manual test pl
 - **Known limitation:** six-digit code-only discovery is not implemented by the current transport. The code is a pairing check inside the authenticated QR payload, not a routable address. Receive therefore continues to use QR scanning; the UI explicitly communicates this rather than pretending that code-only Connect works.
 - Background transfer and multi-recipient concurrency are not changed by this UI patch. Existing transport currently serializes outgoing transfers; no performance claims are made.
 - Build and two-device runtime verification are pending.
+
+## QR scanner resilience and Android connectivity corrections — 10 November 2026
+
+- CameraX dependencies are upgraded together to **1.6.2**; ML Kit bundled barcode scanning remains **17.3.0**. ImageAnalysis now prefers 16:9 sizes nearest 1280×720 and filters out sizes above 1920×1080 when the camera offers capped candidates.
+- Added Google Code Scanner fallback using Google Play services SDK **16.1.0**. It is available when camera permission is denied and on CameraX error states; it uses the same pairing-payload validation and join callback. The Play-services scanner module may be downloaded by Google Play services on first use if it was not installed at app-install time. File transfers remain offline/local only.
+- The app now presents a copy/share crash-report dialog on the next launch when a saved Java/Kotlin crash or selected Android process-exit reason is available. This improves evidence collection; it does not capture every native crash or OS termination.
+- Location services are required by pre-flight guidance only on API 32 and below. Android 13+ uses the Nearby devices permission path without a Location-services toggle gate.
+- Hotspot detection no longer treats `wlan1` alone as proof of an access point. Existing-hotspot LAN hosting is selected only when a local IPv4 candidate is available; otherwise host setup falls through to Wi-Fi Direct.
+- Pairing QR payloads omit fingerprint spaces and omit the host MAC for AP/LAN modes to reduce encoded length. The parser still accepts the existing v2 and v3 formats.
+- The Home source already places `HomeConnectionDock` after the weighted `HorizontalPager`, as the last child of the Home `Column`, with navigation-bar padding. The Send/Receive expansion is above the logo. This is source inspection only; no device screenshot or bottom-ad overlap test is available.
+- **Unverified:** no physical-device crash trace has been supplied, and the new scanner, Google fallback, Location-off flow, transfer modes, Home dock position, and release/R8 scanner path have not been tested on a handset. Do not interpret CI success as proof of device behaviour.
