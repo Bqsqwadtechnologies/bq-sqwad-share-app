@@ -35,7 +35,7 @@ class ShareApp : Application() {
                     )
                 }
                 if (interesting.isNotEmpty()) {
-                    val report = interesting.joinToString("\\n") {
+                    val report = interesting.joinToString("\n") {
                         "EXIT reason=${it.reason} status=${it.status} desc=${it.description} t=${it.timestamp}"
                     }
                     val file = java.io.File(filesDir, "last_crash.txt")
