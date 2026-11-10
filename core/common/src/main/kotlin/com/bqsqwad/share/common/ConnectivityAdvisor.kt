@@ -22,7 +22,9 @@ object ConnectivityAdvisor {
             }
             add(ConnectivityAdvice(message, SettingsAction.APP_PERMISSIONS))
         }
-        if (!state.locationEnabled) {
+        // Location services are only required for Wi-Fi Direct / local hotspot on Android 12L (API 32) and below.
+        val locationRequired = state.apiLevel <= 32
+        if (locationRequired && !state.locationEnabled) {
             add(ConnectivityAdvice("Turn Location ON so nearby phones can discover each other.", SettingsAction.LOCATION))
         }
         if (role == ConnectionRole.JOINER && !state.wifiEnabled) {
