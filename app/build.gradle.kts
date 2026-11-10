@@ -16,6 +16,7 @@ extensions.configure<ApplicationExtension> {
     defaultConfig {
         applicationId = "com.bqsqwad.share"
         minSdk = 26
+        // Do not raise to 37 without adding and requesting ACCESS_LOCAL_NETWORK (Android 17 local-network protection), or phone-to-phone sockets will be blocked.
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.1.0"
@@ -124,6 +125,7 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.mlkit.barcode)
+    implementation(libs.google.code.scanner)
     implementation(libs.guava)
     implementation(libs.splash)
     implementation(libs.coil)
