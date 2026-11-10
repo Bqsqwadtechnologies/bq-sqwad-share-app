@@ -53,8 +53,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bqsqwad.share.common.PairingPayload
 import com.bqsqwad.share.design.QR_SIZE
 import com.bqsqwad.share.design.ScanFrame
-import com.google.android.gms.code_scanner.GmsBarcodeScannerOptions
-import com.google.android.gms.code_scanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
