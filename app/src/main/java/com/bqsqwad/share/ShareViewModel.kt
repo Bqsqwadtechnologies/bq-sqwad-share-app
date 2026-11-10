@@ -304,7 +304,7 @@ class ShareViewModel @Inject constructor(
                         wifiDirect.startServerOnly()
                         HostPlan(LinkMode.AP, ownedHotspot.ssid, ownedHotspot.passphrase, "")
                     }
-                    wifiDirect.isHotspotActive() -> {
+                    wifiDirect.isHotspotActive() && wifiDirect.localIpv4Candidates().isNotEmpty() -> {
                         wifiDirect.startServerOnly()
                         HostPlan(LinkMode.LAN, "", "", "")
                     }
