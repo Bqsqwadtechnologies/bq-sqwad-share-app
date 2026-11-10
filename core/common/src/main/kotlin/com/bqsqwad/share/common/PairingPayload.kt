@@ -73,7 +73,7 @@ data class PairingPayload(
             val fingerprint = query["f"].orEmpty()
             val keyValid = keyText.isNotBlank() && runCatching {
                 val key = SessionCrypto.keyFromString(keyText)
-                key.encoded.size == 32 && SessionCrypto.fingerprint(key) == fingerprint
+                key.encoded.size == 32 && SessionCrypto.fingerprint(key).replace(" ", "") == fingerprint.replace(" ", "")
             }.getOrDefault(false)
             if (!keyValid) return ParseResult.Invalid("This QR code failed the security check.")
             val mode = if (query["v"] == "2") LinkMode.P2P else LinkMode.from(query["md"])
