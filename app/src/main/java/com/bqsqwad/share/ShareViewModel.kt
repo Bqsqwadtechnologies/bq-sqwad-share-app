@@ -328,9 +328,17 @@ class ShareViewModel @Inject constructor(
                         }
                     }
                 }
-                val addresses = wifiDirect.localIpv4Candidates().ifEmpty { oldIps }
+                // Android may publish the Wi-Fi Direct group interface shortly after group
+                // negotiation. Include the p2p interface and allow it time to become visible
+                // instead of failing immediately with an empty address list.
+                var addresses = emptyList<String>()
+                repeat(10) {
+                    addresses = wifiDirect.localIpv4Candidates().ifEmpty { oldIps }
+                    if (addresses.isNotEmpty()) return@repeat
+                    delay(250L)
+                }
                 check(addresses.isNotEmpty()) {
-                    "Android did not expose a local network address. Keep the hotspot or Wi-Fi network active and try again."
+                    "The nearby Wi-Fi connection is still starting. Keep Wi-Fi enabled, wait a moment, then refresh the QR code."
                 }
                 pairingQr.value = PairingPayload(
                     code = sessionCode,
