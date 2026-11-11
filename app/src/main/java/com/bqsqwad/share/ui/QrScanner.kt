@@ -163,7 +163,6 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
             barcodeScanner = scanner
             modelReady = true
             modelChecking = false
-            modelDownloading = false
         }.onFailure { failure ->
             barcodeScanner = null
             modelReady = false
