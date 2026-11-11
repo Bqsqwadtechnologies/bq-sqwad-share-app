@@ -994,7 +994,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 incomingCount = incomingCount,
                 onSend = { nav.navigate("send") { launchSingleTop = true } },
                 onReceive = { nav.navigate("receive") { launchSingleTop = true } },
-                visible = true,
+                visible = selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
             )
         }
         // Home's native placement is appended after the installed-app grid so it never
@@ -1012,8 +1012,9 @@ private fun HomeConnectionDock(
     visible: Boolean = true,
 ) {
     if (!visible) return
+    var actionsExpanded by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 0.dp, top = 4.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 0.dp, top = 4.dp).animateContentSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -1024,43 +1025,60 @@ private fun HomeConnectionDock(
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Box(
-                    Modifier.size(48.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        .clickable(onClick = onSend),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Filled.KeyboardArrowUp,
-                        contentDescription = "Send — connect to another phone",
-                        modifier = Modifier.size(32.dp),
-                        tint = androidx.compose.ui.graphics.Color.White,
-                    )
+            if (actionsExpanded) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(
+                        Modifier.size(48.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            .clickable {
+                                actionsExpanded = false
+                                onSend()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowUp,
+                            contentDescription = "Send — connect to another phone",
+                            modifier = Modifier.size(32.dp),
+                            tint = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                    Text("Send", style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Send", style = MaterialTheme.typography.labelMedium)
             }
-            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(58.dp).clickable { actionsExpanded = !actionsExpanded },
+                contentAlignment = Alignment.Center,
+            ) {
                 BrandLogo(Modifier.size(54.dp), stringResource(R.string.app_name))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Box(
-                    Modifier.size(48.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        .clickable(onClick = onReceive),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Receive — connect to another phone",
-                        modifier = Modifier.size(32.dp),
-                        tint = androidx.compose.ui.graphics.Color.White,
-                    )
+            if (actionsExpanded) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(
+                        Modifier.size(48.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            .clickable {
+                                actionsExpanded = false
+                                onReceive()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Receive — connect to another phone",
+                            modifier = Modifier.size(32.dp),
+                            tint = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                    Text("Receive", style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Receive", style = MaterialTheme.typography.labelMedium)
             }
         }
-        Text("Connect devices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (actionsExpanded) "Tap the logo to close" else "Tap the logo to connect devices",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
