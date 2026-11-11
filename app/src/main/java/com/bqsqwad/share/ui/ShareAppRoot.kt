@@ -999,8 +999,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
     }
-
-
+}
 
 @Composable
 private fun HomeConnectionDock(
