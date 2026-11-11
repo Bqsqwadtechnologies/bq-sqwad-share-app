@@ -15,7 +15,7 @@ datastore = "1.1.2"
 work = "2.10.0"
 coroutines = "1.10.1"
 camerax = "1.6.2"
-mlkit = "18.3.1"
+mlkit = "17.3.0"
 codeScanner = "16.1.0"
 guava = "33.3.1-android"
 admob = "23.6.0"
@@ -62,7 +62,7 @@ camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" 
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
-mlkit-barcode = { module = "com.google.android.gms:play-services-mlkit-barcode-scanning", version.ref = "mlkit" }
+mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit" }
 google-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 admob = { module = "com.google.android.gms:play-services-ads", version.ref = "admob" }
