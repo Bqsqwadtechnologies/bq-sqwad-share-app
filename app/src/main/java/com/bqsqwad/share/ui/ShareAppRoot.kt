@@ -1431,8 +1431,13 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 }
             }
         }
-        (message.takeIf { it.isNotBlank() } ?: wifiError)?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
+        // Do not surface stale Wi-Fi errors while a host session is being prepared
+        // or after a valid QR payload has been generated. A real failure remains visible
+        // once preparation has stopped and no QR code is available.
+        if (qr.isBlank() && !hostBusy) {
+            (message.takeIf { it.isNotBlank() } ?: wifiError)?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }
