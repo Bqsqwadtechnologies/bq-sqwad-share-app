@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
@@ -993,7 +994,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 incomingCount = incomingCount,
                 onSend = { nav.navigate("send") { launchSingleTop = true } },
                 onReceive = { nav.navigate("receive") { launchSingleTop = true } },
-                visible = selectedApps.isEmpty() && selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
+                visible = true,
             )
         }
         // Home's native placement is appended after the installed-app grid so it never
@@ -1010,7 +1011,6 @@ private fun HomeConnectionDock(
     onReceive: () -> Unit,
     visible: Boolean = true,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     if (!visible) return
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 0.dp, top = 4.dp),
@@ -1020,30 +1020,47 @@ private fun HomeConnectionDock(
         if (outgoingCount > 0 || incomingCount > 0) {
             TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount)
         }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = expanded,
-            enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(tween(180)) { it / 2 },
-            exit = androidx.compose.animation.fadeOut(tween(140)) + androidx.compose.animation.slideOutVertically(tween(140)) { it / 2 },
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = onSend) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Send — connect to another phone", modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Text("Send", style = MaterialTheme.typography.labelMedium)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(
+                    Modifier.size(48.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickable(onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        contentDescription = "Send — connect to another phone",
+                        modifier = Modifier.size(32.dp),
+                        tint = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = onReceive) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Receive — connect to another phone", modifier = Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Text("Receive", style = MaterialTheme.typography.labelMedium)
+                Text("Send", style = MaterialTheme.typography.labelMedium)
+            }
+            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                BrandLogo(Modifier.size(54.dp), stringResource(R.string.app_name))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(
+                    Modifier.size(48.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickable(onClick = onReceive),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Receive — connect to another phone",
+                        modifier = Modifier.size(32.dp),
+                        tint = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
+                Text("Receive", style = MaterialTheme.typography.labelMedium)
             }
         }
-        Box(Modifier.size(58.dp).clickable { expanded = !expanded }, contentAlignment = Alignment.Center) {
-            BrandLogo(Modifier.size(54.dp), stringResource(R.string.app_name))
-        }
-        Text(if (expanded) "Tap logo to close" else "Connect devices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Connect devices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
