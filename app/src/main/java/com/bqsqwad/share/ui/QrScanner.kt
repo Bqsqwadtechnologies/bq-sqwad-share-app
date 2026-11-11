@@ -57,10 +57,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bqsqwad.share.common.PairingPayload
 import com.bqsqwad.share.design.QR_SIZE
 import com.bqsqwad.share.design.ScanFrame
-import com.google.android.gms.common.moduleinstall.InstallStatusListener
-import com.google.android.gms.common.moduleinstall.ModuleInstall
-import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
-import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -170,89 +166,28 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
 
     fun prepareScannerModel() {
         modelChecking = true
+        modelDownloading = false
         modelDownloadError = null
-        val moduleClient = ModuleInstall.getClient(context)
-        val modelApi = BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
-        )
-        moduleClient.areModulesAvailable(modelApi)
-            .addOnSuccessListener(ContextCompat.getMainExecutor(context)) { availability ->
-                if (availability.areModulesAvailable()) {
-                    barcodeScanner = modelApi
-                    modelReady = true
-                    modelDownloading = false
-                    modelChecking = false
-                } else if (!hasValidatedInternet()) {
-                    modelChecking = false
-                    modelDownloading = false
-                    modelDownloadError = "Connect to the internet to download the QR scanning component. Please switch on mobile data or Wi-Fi, then tap Try again."
-                } else {
-                    modelDownloading = true
-                    downloadedBytes = 0L
-                    totalDownloadBytes = 0L
-                    val listener = object : InstallStatusListener {
-                        override fun onInstallStatusUpdated(update: ModuleInstallStatusUpdate) {
-                            update.progressInfo?.let { progress ->
-                                downloadedBytes = progress.bytesDownloaded
-                                totalDownloadBytes = progress.totalBytesToDownload
-                            }
-                            when (update.installState) {
-                                ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> {
-                                    moduleClient.unregisterListener(this)
-                                    modelDownloading = false
-                                    modelChecking = false
-                                    modelDownloaded = true
-                                    barcodeScanner = modelApi
-                                    modelReady = true
-                                }
-                                ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
-                                ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> {
-                                    moduleClient.unregisterListener(this)
-                                    modelDownloading = false
-                                    modelChecking = false
-                                    modelDownloadError = if (!hasValidatedInternet()) {
-                                        "Your internet connection is unavailable. Switch on mobile data or Wi-Fi and try again."
-                                    } else {
-                                        "The QR scanning component could not be downloaded. Check your connection and try again."
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    val request = ModuleInstallRequest.newBuilder()
-                        .addApi(modelApi)
-                        .setListener(listener)
-                        .build()
-                    moduleClient.installModules(request)
-                        .addOnSuccessListener(ContextCompat.getMainExecutor(context)) { response ->
-                            if (response.areModulesAlreadyInstalled()) {
-                                moduleClient.unregisterListener(listener)
-                                modelDownloading = false
-                                modelChecking = false
-                                barcodeScanner = modelApi
-                                modelReady = true
-                            }
-                        }
-                        .addOnFailureListener(ContextCompat.getMainExecutor(context)) { failure ->
-                            moduleClient.unregisterListener(listener)
-                            modelDownloading = false
-                            modelChecking = false
-                            modelDownloadError = if (!hasValidatedInternet()) {
-                                "Your internet connection is unavailable. Switch on mobile data or Wi-Fi and try again."
-                            } else {
-                                failure.localizedMessage ?: "The QR scanning component could not be downloaded. Please try again."
-                            }
-                        }
-                }
-            }
-            .addOnFailureListener(ContextCompat.getMainExecutor(context)) { failure ->
-                modelChecking = false
-                modelDownloadError = if (!hasValidatedInternet()) {
-                    "Connect to the internet to download the QR scanning component. Please switch on mobile data or Wi-Fi, then tap Try again."
-                } else {
-                    failure.localizedMessage ?: "Could not check QR scanner availability. Please try again."
-                }
-            }
+        // Use the bundled ML Kit model. It is packaged with the app, so scanner
+        // initialization never depends on an asynchronous Play-services module install.
+        runCatching {
+            BarcodeScanning.getClient(
+                BarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                    .build(),
+            )
+        }.onSuccess { scanner ->
+            barcodeScanner = scanner
+            modelReady = true
+            modelChecking = false
+            modelDownloading = false
+        }.onFailure { failure ->
+            barcodeScanner = null
+            modelReady = false
+            modelChecking = false
+            modelDownloadError = failure.localizedMessage
+                ?: "The QR scanner could not be initialized. Tap Try again."
+        }
     }
 
     LaunchedEffect(Unit) { prepareScannerModel() }
@@ -286,22 +221,6 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                     Button(onClick = { prepareScannerModel() }) { Text("Try again") }
                 }
             }
-        }
-        return
-    }
-
-    if (modelDownloaded) {
-        LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(2200L)
-            modelDownloaded = false
-        }
-        Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("BQ SQWAD TECHNOLOGIES", style = MaterialTheme.typography.labelLarge)
-            Text("Download successful! You can now switch off your data and enjoy BQ Sqwad Share offline.")
         }
         return
     }
