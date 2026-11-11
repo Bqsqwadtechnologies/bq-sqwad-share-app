@@ -303,19 +303,12 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                         }
                                         try {
                                             val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-                                            runCatching { scanner.process(input) }
-                                                .onFailure { failure ->
-                                                    processing.set(false)
-                                                    closeFrame()
-                                                    ContextCompat.getMainExecutor(viewContext).execute {
-                                                        if (active.get()) error = failure.localizedMessage ?: "Unable to start QR recognition. Tap retry."
-                                                    }
-                                                }
-                                                .getOrNull()
-                                                ?.addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
+                                            val scanTask = scanner.process(input)
+                                            scanTask
+                                                .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
                                                     if (!active.get() || completed.get()) return@addOnSuccessListener
                                                     val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
-                                                         ?: return@addOnSuccessListener
+                                                        ?: return@addOnSuccessListener
                                                     handleRaw(raw)
                                                 }
                                                 .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
