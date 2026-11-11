@@ -305,7 +305,7 @@ class WifiDirectTransport @Inject constructor(
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching emptyList()
         java.util.Collections.list(interfaces)
             .filter { nic -> nic.isUp && !nic.isLoopback && !nic.isVirtual &&
-                listOf("p2p", "rmnet", "ccmni", "dummy", "tun", "lo").none { nic.name.startsWith(it, true) } }
+                listOf("rmnet", "ccmni", "dummy", "tun", "lo").none { nic.name.startsWith(it, true) } }
             .also { selected -> android.util.Log.d("WifiDirectTransport", "Local interfaces: " + selected.joinToString { it.name }) }
             .flatMap { java.util.Collections.list(it.inetAddresses) }
             .filterIsInstance<Inet4Address>()
