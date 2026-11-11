@@ -790,7 +790,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
@@ -987,7 +987,6 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
             }
             }
-            Box(Modifier.align(Alignment.BottomCenter)) {
             HomeConnectionDock(
                 remainingSendBytes = remainingSendBytes,
                 outgoingCount = outgoingCount,
@@ -996,7 +995,6 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 onReceive = { nav.navigate("receive") { launchSingleTop = true } },
                 visible = selectedApps.isEmpty() && selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
             )
-            }
         }
         // Home's native placement is appended after the installed-app grid so it never
         // overlays app icons or blocks the Home page from opening.
