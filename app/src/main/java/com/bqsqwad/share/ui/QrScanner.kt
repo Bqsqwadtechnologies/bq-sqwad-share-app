@@ -73,8 +73,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val qrResolutionFilter = ResolutionFilter { supportedSizes, _ ->
-    val capped = supportedSizes.filter { it.width <= 1920 && it.height <= 1080 }.ifEmpty { supportedSizes }
-    capped.sortedBy { kotlin.math.abs(it.width * it.height - 1280 * 720) }.toMutableList()
+    val capped = supportedSizes.filter { it.width <= 1280 && it.height <= 720 }
+    (capped.ifEmpty { supportedSizes.sortedBy { it.width.toLong() * it.height }.take(1) })
+        .sortedBy { kotlin.math.abs(it.width * it.height - 1280 * 720) }
+        .toMutableList()
 }
 
 private fun startGoogleScanner(
@@ -123,6 +125,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     var modelDownloadError by remember { mutableStateOf<String?>(null) }
     var downloadedBytes by remember { mutableLongStateOf(0L) }
     var totalDownloadBytes by remember { mutableLongStateOf(0L) }
+    var barcodeScanner by remember { mutableStateOf<BarcodeScanner?>(null) }
     val currentExpectedCode by rememberUpdatedState(expectedCode)
     val currentScanCallback by rememberUpdatedState(onCodeScanned)
     val completed = remember { AtomicBoolean(false) }
@@ -175,6 +178,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
         moduleClient.areModulesAvailable(modelApi)
             .addOnSuccessListener(ContextCompat.getMainExecutor(context)) { availability ->
                 if (availability.areModulesAvailable()) {
+                    barcodeScanner = modelApi
                     modelReady = true
                     modelDownloading = false
                     modelChecking = false
@@ -198,6 +202,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                     modelDownloading = false
                                     modelChecking = false
                                     modelDownloaded = true
+                                    barcodeScanner = modelApi
                                     modelReady = true
                                 }
                                 ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
@@ -224,6 +229,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                 moduleClient.unregisterListener(listener)
                                 modelDownloading = false
                                 modelChecking = false
+                                barcodeScanner = modelApi
                                 modelReady = true
                             }
                         }
@@ -337,30 +343,16 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     val executor = QrScannerResources.analyzerExecutor
     // Some devices/ML Kit runtime combinations throw during client construction.
     // Keep that failure inside the scanner screen and offer the independent Play-services scanner.
-    val scannerInitialization = remember {
-        runCatching {
-            BarcodeScanning.getClient(
-                BarcodeScannerOptions.Builder()
-                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                    .build(),
-            )
-        }
-    }
-    val scanner: BarcodeScanner? = scannerInitialization.getOrNull()
+    val scanner = barcodeScanner
     if (scanner == null) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("The built-in QR scanner is unavailable on this device.")
-            Text(
-                scannerInitialization.exceptionOrNull()?.localizedMessage ?: "Use the Google scanner instead.",
-                color = MaterialTheme.colorScheme.error,
-            )
-            Button(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
-                Text("Scan with Google scanner")
-            }
+            Text("BQ SQWAD TECHNOLOGIES")
+            Text("Preparing the QR scanner. Please wait.")
+            Button(onClick = { prepareScannerModel() }) { Text("Retry") }
         }
         return
     }
@@ -427,8 +419,16 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                         }
                                         try {
                                             val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-                                            scanner.process(input)
-                                                .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
+                                            runCatching { scanner.process(input) }
+                                                .onFailure { failure ->
+                                                    processing.set(false)
+                                                    closeFrame()
+                                                    ContextCompat.getMainExecutor(viewContext).execute {
+                                                        if (active.get()) error = failure.localizedMessage ?: "Unable to start QR recognition. Tap retry."
+                                                    }
+                                                }
+                                                .getOrNull()
+                                                ?.addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
                                                     if (!active.get() || completed.get()) return@addOnSuccessListener
                                                     val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                                                          ?: return@addOnSuccessListener
