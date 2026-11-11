@@ -32,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -260,10 +259,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
         ) {
             Text("BQ SQWAD TECHNOLOGIES", style = MaterialTheme.typography.labelLarge)
             when {
-                modelChecking -> {
-                    CircularProgressIndicator()
-                    Text("Checking QR scanner availability…")
-                }
+                modelChecking -> Unit
                 modelDownloading -> {
                     Text("Downloading the QR scanning component")
                     if (totalDownloadBytes > 0L) {
