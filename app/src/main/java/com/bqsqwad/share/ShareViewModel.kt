@@ -167,6 +167,7 @@ class ShareViewModel @Inject constructor(
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val transferHadSuccess = java.util.concurrent.atomic.AtomicBoolean(false)
     private val vmHandler = CoroutineExceptionHandler { _, failure ->
         Log.e("ShareViewModel", "Unhandled Wi-Fi pairing coroutine failure", failure)
         incomingTransferMessage.value = failure.message ?: "The connection encountered an unexpected error. Please try again."
@@ -343,9 +344,7 @@ class ShareViewModel @Inject constructor(
                     port = WifiDirectTransport.PORT,
                     mode = plan.mode,
                 ).encode()
-                if (transferServiceActive.compareAndSet(false, true)) {
-                    runCatching { TransferService.update(context, "Ready to connect", 0L, 0L, complete = false) }
-                }
+
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
@@ -389,8 +388,6 @@ class ShareViewModel @Inject constructor(
                 )
                 if (!connected) {
                     incomingTransferMessage.value = wifiDirect.error.value ?: "Could not connect. Scan the current QR again."
-                } else if (transferServiceActive.compareAndSet(false, true)) {
-                    runCatching { TransferService.update(context, "Connected", 0L, 0L, complete = false) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -830,8 +827,11 @@ class ShareViewModel @Inject constructor(
         val outgoing = staging.first.map { it.second } + staging.third
         pendingUris.value = staging.second
         if (outgoing.isEmpty()) return@launch
+        if (transferServiceActive.compareAndSet(false, true)) {
+            transferHadSuccess.set(false)
+        }
         runCatching {
-            TransferService.update(context, "Preparing file transfer", 0L, outgoing.sumOf { it.bytes }, complete = false, keepAwake = true)
+            TransferService.update(context, "Transfer started — preparing files", 0L, outgoing.sumOf { it.bytes }, complete = false, keepAwake = true)
         }
         outgoing.forEach { (file, mime, bytes, displayName) ->
             val row = TransferEntity(
@@ -929,15 +929,17 @@ class ShareViewModel @Inject constructor(
         val noTransferWork = activeResumableTransfers.isEmpty() &&
             pendingOutgoingQueue.isEmpty() &&
             incomingTransferMimes.isEmpty()
-        if (noTransferWork && transferServiceActive.get() && receiveExpiresAt.value > 0L) {
+        if (noTransferWork && transferServiceActive.compareAndSet(true, false)) {
+            val succeeded = transferHadSuccess.getAndSet(false)
             runCatching {
-                TransferService.update(context, "Connected — ready for files", 0L, 0L, complete = false, keepAwake = false)
-            }
-        }
-        val idle = noTransferWork && receiveExpiresAt.value == 0L
-        if (idle && transferServiceActive.compareAndSet(true, false)) {
-            runCatching {
-                TransferService.update(context, "Transfers complete", 0L, 0L, complete = true, showCompletionNotification = settingsState.value.notifications)
+                TransferService.update(
+                    context,
+                    if (succeeded) "Transfer completed successfully" else "Transfer stopped",
+                    0L,
+                    0L,
+                    complete = true,
+                    showCompletionNotification = succeeded && settingsState.value.notifications,
+                )
             }
         }
     }
@@ -1009,6 +1011,7 @@ class ShareViewModel @Inject constructor(
                 "Receiver did not confirm the complete file."
             }
             dao.update(row.copy(status = "DONE", bytesDone = source.length()))
+            transferHadSuccess.set(true)
             if (source.name.startsWith("outgoing-")) withContext(Dispatchers.IO) { source.delete() }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1087,6 +1090,9 @@ class ShareViewModel @Inject constructor(
                     }
                     incomingTransferMimes[offer.transferId] = offer.mime
                     incomingTransferCount.value = incomingTransferMimes.size
+                    if (transferServiceActive.compareAndSet(false, true)) {
+                        transferHadSuccess.set(false)
+                    }
                     runCatching {
                         TransferService.update(context, "Receiving ${offer.displayName}", 0L, offer.totalBytes, complete = false, keepAwake = true)
                     }
@@ -1146,6 +1152,7 @@ class ShareViewModel @Inject constructor(
                                 .onFailure { incomingTransferMessage.value = "Photo received in BQ Sqwad Share. Gallery indexing could not complete." }
                         }
                         record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
+                        transferHadSuccess.set(true)
                         incomingTransferMessage.value = "Received and verified: " + destination.name
                         sendWifiDirectBytesAsync(TransferProtocol.frame(
                             TransferProtocol.TYPE_ACK,
