@@ -184,8 +184,11 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
             if (modelChecking) {
                 Text("Preparing the offline QR scanner.")
             } else {
-                Text(modelDownloadError ?: "The QR scanner could not be initialized. Tap Try again.")
+                Text(modelDownloadError ?: "The QR scanner could not be initialized.")
                 Button(onClick = { prepareScannerModel() }) { Text("Try again") }
+                OutlinedButton(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
+                    Text("Use alternate scanner")
+                }
             }
         }
         return
@@ -215,7 +218,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
             Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
             if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
             Button(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
-                Text("Scan with Google scanner")
+                Text("Use alternate scanner")
             }
             if (error != null) {
                 Button(onClick = { MediaPermissions.openAppSettings(context) }) { Text("Settings") }
@@ -399,7 +402,7 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
             }
             if (error != null || cameraStartFailures >= 2) {
                 Button(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
-                    Text("Scan with Google scanner")
+                    Text("Use alternate scanner")
                 }
             }
         }
