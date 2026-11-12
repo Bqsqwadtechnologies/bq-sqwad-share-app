@@ -56,14 +56,35 @@ import com.bqsqwad.share.design.QR_SIZE
 import com.bqsqwad.share.design.ScanFrame
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.mlkit.vision.barcode.BarcodeScanner
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+private fun rotateLuma(data: ByteArray, width: Int, height: Int, rotation: Int): ByteArray {
+    return when (((rotation % 360) + 360) % 360) {
+        90 -> ByteArray(data.size).also { out ->
+            for (y in 0 until height) for (x in 0 until width) {
+                out[x * height + (height - 1 - y)] = data[y * width + x]
+            }
+        }
+        180 -> ByteArray(data.size).also { out ->
+            for (i in data.indices) out[data.lastIndex - i] = data[i]
+        }
+        270 -> ByteArray(data.size).also { out ->
+            for (y in 0 until height) for (x in 0 until width) {
+                out[(width - 1 - x) * height + y] = data[y * width + x]
+            }
+        }
+        else -> data
+    }
+}
 
 private val qrResolutionFilter = ResolutionFilter { supportedSizes, _ ->
     val capped = supportedSizes.filter { it.width <= 1280 && it.height <= 720 }
@@ -111,10 +132,6 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var error by remember { mutableStateOf<String?>(null) }
-    var modelReady by remember { mutableStateOf(false) }
-    var modelChecking by remember { mutableStateOf(true) }
-    var modelDownloadError by remember { mutableStateOf<String?>(null) }
-    var barcodeScanner by remember { mutableStateOf<BarcodeScanner?>(null) }
     val currentExpectedCode by rememberUpdatedState(expectedCode)
     val currentScanCallback by rememberUpdatedState(onCodeScanned)
     val completed = remember { AtomicBoolean(false) }
@@ -149,51 +166,6 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
         error = if (granted) null else "Camera permission was not granted. Allow it in Android settings to scan QR codes."
     }
 
-    fun prepareScannerModel() {
-        modelChecking = true
-        modelDownloadError = null
-        // Use the bundled ML Kit model. It is packaged with the app, so scanner
-        // initialization never depends on an asynchronous Play-services module install.
-        runCatching {
-            BarcodeScanning.getClient(
-                BarcodeScannerOptions.Builder()
-                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                    .build(),
-            )
-        }.onSuccess { scanner ->
-            barcodeScanner = scanner
-            modelReady = true
-            modelChecking = false
-        }.onFailure { failure ->
-            barcodeScanner = null
-            modelReady = false
-            modelChecking = false
-            modelDownloadError = failure.localizedMessage
-                ?: "The QR scanner could not be initialized. Tap Try again."
-        }
-    }
-
-    LaunchedEffect(Unit) { prepareScannerModel() }
-
-    if (!modelReady) {
-        Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("BQ SQWAD TECHNOLOGIES", style = MaterialTheme.typography.labelLarge)
-            if (modelChecking) {
-                Text("Preparing the offline QR scanner.")
-            } else {
-                Text(modelDownloadError ?: "The QR scanner could not be initialized.")
-                Button(onClick = { prepareScannerModel() }) { Text("Try again") }
-                OutlinedButton(onClick = { startGoogleScanner(context, handleRaw) { error = it } }) {
-                    Text("Use alternate scanner")
-                }
-            }
-        }
-        return
-    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -229,21 +201,9 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
     }
 
     val executor = QrScannerResources.analyzerExecutor
-    // Some devices/ML Kit runtime combinations throw during client construction.
-    // Keep that failure inside the scanner screen and offer the independent Play-services scanner.
-    val scanner = barcodeScanner
-    if (scanner == null) {
-        Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("BQ SQWAD TECHNOLOGIES")
-            Text("Preparing the QR scanner. Please wait.")
-            Button(onClick = { prepareScannerModel() }) { Text("Retry") }
-        }
-        return
-    }
+    // QR decoding is performed locally by ZXing on the CameraX analysis executor.
+    // This avoids ML Kit model/client initialization crashes on affected devices.
+    val scanner = Unit
     val active = remember { AtomicBoolean(true) }
     val processing = remember { AtomicBoolean(false) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
@@ -306,22 +266,45 @@ fun QrScanner(expectedCode: String = "", onCodeScanned: (String) -> String?) {
                                             if (frameClosed.compareAndSet(false, true)) runCatching { proxy.close() }
                                         }
                                         try {
-                                            val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-                                            val scanTask = scanner.process(input)
-                                            scanTask
-                                                .addOnSuccessListener(ContextCompat.getMainExecutor(viewContext)) { barcodes ->
-                                                    if (!active.get() || completed.get()) return@addOnSuccessListener
-                                                    val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
-                                                        ?: return@addOnSuccessListener
-                                                    handleRaw(raw)
+                                            val yPlane = proxy.planes.firstOrNull()
+                                                ?: throw IllegalStateException("Camera image has no luminance plane.")
+                                            val sourceBuffer = yPlane.buffer.duplicate()
+                                            val width = proxy.width
+                                            val height = proxy.height
+                                            val luma = ByteArray(width * height)
+                                            for (row in 0 until height) {
+                                                val rowOffset = row * yPlane.rowStride
+                                                for (column in 0 until width) {
+                                                    luma[row * width + column] =
+                                                        sourceBuffer.get(rowOffset + column * yPlane.pixelStride)
                                                 }
-                                                .addOnFailureListener(ContextCompat.getMainExecutor(viewContext)) { failure ->
-                                                    if (active.get()) error = failure.localizedMessage ?: "Unable to read QR code."
-                                                }
-                                                .addOnCompleteListener {
-                                                    processing.set(false)
-                                                    closeFrame()
-                                                }
+                                            }
+                                            val rotated = rotateLuma(luma, width, height, proxy.imageInfo.rotationDegrees)
+                                            val rotatedWidth = if (proxy.imageInfo.rotationDegrees % 180 == 0) width else height
+                                            val rotatedHeight = if (proxy.imageInfo.rotationDegrees % 180 == 0) height else width
+                                            val hints = mapOf(
+                                                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                                                DecodeHintType.TRY_HARDER to true,
+                                            )
+                                            val reader = MultiFormatReader().apply { setHints(hints) }
+                                            val raw = runCatching {
+                                                reader.decodeWithState(
+                                                    BinaryBitmap(
+                                                        HybridBinarizer(
+                                                            PlanarYUVLuminanceSource(
+                                                                rotated, rotatedWidth, rotatedHeight,
+                                                                0, 0, rotatedWidth, rotatedHeight, false,
+                                                            ),
+                                                        ),
+                                                    ),
+                                                ).text
+                                            }.getOrNull()
+                                            reader.reset()
+                                            if (!raw.isNullOrBlank() && active.get() && !completed.get()) {
+                                                ContextCompat.getMainExecutor(viewContext).execute { handleRaw(raw) }
+                                            }
+                                            processing.set(false)
+                                            closeFrame()
                                         } catch (failure: Exception) {
                                             processing.set(false)
                                             closeFrame()
