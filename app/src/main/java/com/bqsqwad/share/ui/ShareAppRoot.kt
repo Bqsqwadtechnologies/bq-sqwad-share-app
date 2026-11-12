@@ -728,7 +728,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val incomingCount by vm.incomingTransferCount.collectAsState()
     val queuedHomeUris by vm.pendingUris.collectAsState()
     val queuedHomeFiles by vm.pendingLocalFiles.collectAsState()
-    val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") }
+    val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE", "PAUSED") }
     val outgoingCount = activeOutgoing.size
     val remainingSendBytes = activeOutgoing.sumOf { (it.bytes - it.bytesDone).coerceAtLeast(0L) }
 
@@ -1612,8 +1612,17 @@ private fun History(
                 val waitingCount = history.count { it.direction.equals("SEND", true) && it.status == "WAITING_FOR_DEVICE" }
                 Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Transfer activity", style = MaterialTheme.typography.titleMedium)
-                        Text("$activeCount transferring · $queuedCount queued · $waitingCount waiting to retry")
+                        Text(
+                            when (directionFilter) {
+                                "SEND" -> "Outgoing transfers"
+                                "RECEIVE" -> "Incoming transfers"
+                                else -> "Transfer activity"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (directionFilter == null || directionFilter == "SEND") {
+                            Text("$activeCount transferring · $queuedCount queued · $waitingCount waiting to retry")
+                        }
                         Text("Files are queued and sent one at a time to keep the direct connection reliable.", style = MaterialTheme.typography.bodySmall)
                         if (connected.isNotEmpty()) {
                             OutlinedButton(onClick = { nav.navigate("picker") }, modifier = Modifier.fillMaxWidth()) {
@@ -1634,9 +1643,23 @@ private fun History(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { vm.toggleFavorite(item) }) { Text(stringResource(R.string.favorites)) }
                             if (item.direction.equals("SEND", true) &&
-                                item.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE")
+                                item.status in setOf("SENDING", "QUEUED")
                             ) {
-                                TextButton(onClick = { vm.cancelTransfer(item) }) { Text("Cancel transfer") }
+                                TextButton(onClick = { vm.pauseTransfer(item) }) { Text("Pause") }
+                            }
+                            if (item.direction.equals("SEND", true) && item.status == "PAUSED") {
+                                TextButton(onClick = { retryItem = item }) { Text("Resume") }
+                            }
+                            if (item.direction.equals("SEND", true) &&
+                                item.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE", "PAUSED")
+                            ) {
+                                TextButton(onClick = { vm.cancelTransfer(item) }) { Text("Cancel") }
+                            }
+                            if (item.direction.equals("RECEIVE", true) && item.status == "RECEIVING") {
+                                TextButton(onClick = { vm.rejectIncomingTransfer(item) }) { Text("Reject") }
+                            }
+                            if (item.direction.equals("RECEIVE", true) && item.status == "DONE") {
+                                TextButton(onClick = { vm.permanentlyDelete(item) }) { Text("Delete file") }
                             }
                             if (item.direction.equals("SEND", true) &&
                                 item.status in setOf("FAILED", "WAITING_FOR_DEVICE", "FAILED_SOURCE_MISSING")
