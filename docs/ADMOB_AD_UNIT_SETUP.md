@@ -16,9 +16,9 @@ Create the ad units below in the AdMob app for BQ Sqwad Share (com.bqsqwad.share
 | 8 | BQ Sqwad Share - Premium Rewarded | Rewarded | Optional unlock flow; reward only after SDK callback |
 | 9 | BQ Sqwad Share - App Open | App Open | Returning after a long absence |
 
-## Additional named placements for future rollout
+## Additional production placements
 
-These names reserve a clear inventory for later AdMob setup. They are not live placements until their individual ad-unit IDs and app integration are supplied and verified.
+These production ad-unit IDs are configured in the Android release build and mapped to their intended safe browsing or completion placements.
 
 | # | Exact AdMob ad-unit name | Format | Intended placement |
 |---:|---|---|---|
@@ -69,6 +69,4 @@ Provide the AdMob App ID (contains ~) and each production ad-unit ID (contains /
 - Team sharing native: ca-app-pub-2748789567113929/2726734014
 - Folder transfer complete: ca-app-pub-2748789567113929/6647611818
 
-The app manifest now uses the production App ID. Home, History, More and Storage Tools banners use their respective units. Home, History, Apps, Photos, Videos, Music, Files and Favorites use Native Advanced ads with a real NativeAdView and registered assets. Rewarded ad-free and premium actions load separate rewarded units. Team Sharing native, Transfer Interstitial, App Open and Folder Transfer Complete IDs are recorded but are not automatically displayed: Team Sharing needs a safe non-transactional placement, and full-screen ads must wait for a verified completion flow.
-
-Full-screen interstitial and App Open inventory is deliberately not shown automatically. The previous transfer flow attempted to show an interstitial immediately after the user pressed Send, before the transfer was confirmed complete. That behaviour has been removed to prevent interruptions. Folder completion interstitial remains reserved until the app has a verified successful completion callback. Google sample IDs above remain development references only.
+The Android release manifest uses the production App ID. All 18 production ad-unit IDs are mapped in the Android ad configuration and release ad-unit registry, including a dedicated Home Native unit. Home, History, More and Storage Tools banners use their respective units. Native placements are wired for Home, Apps, History, Photos, Videos, Music, Files, Favorites and Team Sharing using a populated NativeAdView. Separate rewarded units power the ad-free and premium reward flows. App Open is restricted to eligible returns to Home; transfer and folder-completion interstitials are shown only after successful completion callbacks and frequency checks. Debug builds use Google's sample ad IDs; release builds use the production IDs listed above.
