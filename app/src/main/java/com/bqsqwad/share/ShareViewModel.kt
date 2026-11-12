@@ -166,6 +166,7 @@ class ShareViewModel @Inject constructor(
     private val maxConcurrentTransfers = 1
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val incomingTransferRows = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val transferServiceActive = java.util.concurrent.atomic.AtomicBoolean(false)
     private val transferHadSuccess = java.util.concurrent.atomic.AtomicBoolean(false)
     private val vmHandler = CoroutineExceptionHandler { _, failure ->
@@ -1125,6 +1126,21 @@ class ShareViewModel @Inject constructor(
                         ))
                         return true
                     }
+                    val incomingRowId = incomingTransferRows[offer.transferId] ?: dao.insert(
+                        TransferEntity(
+                            direction = "RECEIVE",
+                            displayName = offer.displayName,
+                            mime = offer.mime,
+                            bytes = offer.totalBytes,
+                            bytesDone = offset,
+                            status = "RECEIVING",
+                            peerName = endpointId,
+                            localPath = null,
+                            createdAt = System.currentTimeMillis(),
+                            favorite = false,
+                        ),
+                    ).also { incomingTransferRows[offer.transferId] = it }
+                    dao.findById(incomingRowId)?.let { dao.update(it.copy(bytesDone = offset, status = "RECEIVING")) }
                     sendWifiDirectBytesAsync(TransferProtocol.frame(
                         TransferProtocol.TYPE_ACCEPT,
                         TransferProtocol.transferOffsetBody(offer.transferId, offset),
@@ -1135,6 +1151,9 @@ class ShareViewModel @Inject constructor(
                     val chunk = TransferProtocol.parseResumableChunk(frame.body)
                     val nextOffset = withContext(Dispatchers.IO) {
                         resumableReceiver.appendChunk(chunk.transferId, chunk.offset, chunk.data, chunk.sha256)
+                    }
+                    incomingTransferRows[chunk.transferId]?.let { rowId ->
+                        dao.findById(rowId)?.let { dao.update(it.copy(bytesDone = nextOffset, status = "RECEIVING")) }
                     }
                     sendWifiDirectBytesAsync(TransferProtocol.frame(
                         TransferProtocol.TYPE_ACK,
@@ -1159,7 +1178,21 @@ class ShareViewModel @Inject constructor(
                             runCatching { publishReceivedPhotoToGallery(destination, mime) }
                                 .onFailure { incomingTransferMessage.value = "Photo received in BQ Sqwad Share. Gallery indexing could not complete." }
                         }
-                        record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
+                        val incomingRowId = incomingTransferRows.remove(transferId)
+                        if (incomingRowId != null) {
+                            dao.findById(incomingRowId)?.let {
+                                dao.update(it.copy(
+                                    displayName = destination.name,
+                                    mime = mime,
+                                    bytes = destination.length(),
+                                    bytesDone = destination.length(),
+                                    status = "DONE",
+                                    localPath = destination.absolutePath,
+                                ))
+                            } ?: record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
+                        } else {
+                            record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
+                        }
                         transferHadSuccess.set(true)
                         incomingTransferMessage.value = "Received and verified: " + destination.name
                         sendWifiDirectBytesAsync(TransferProtocol.frame(
@@ -1178,6 +1211,9 @@ class ShareViewModel @Inject constructor(
                     val transferId = TransferProtocol.parseTransferId(frame.body)
                     withContext(Dispatchers.IO) { resumableReceiver.discard(transferId) }
                     incomingTransferMimes.remove(transferId)
+                    incomingTransferRows.remove(transferId)?.let { rowId ->
+                        dao.findById(rowId)?.let { dao.update(it.copy(status = "REJECTED")) }
+                    }
                     incomingTransferCount.value = incomingTransferMimes.size
                     updateTransferServiceIfIdle()
                     true
@@ -1195,6 +1231,32 @@ class ShareViewModel @Inject constructor(
             }
             incomingTransferMessage.value = failure.message?.take(120) ?: "Could not process resumable transfer."
             true
+        }
+    }
+
+    fun pauseTransfer(item: TransferEntity) = viewModelScope.launch {
+        if (!item.direction.equals("SEND", true)) return@launch
+        activeResumableTransfers.remove(item.id)?.cancel()
+        pendingOutgoingQueue.removeIf { it.id == item.id }
+        dao.update(item.copy(status = "PAUSED"))
+        pumpOutgoingQueue()
+        updateTransferServiceIfIdle()
+    }
+
+    fun rejectIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
+        if (!item.direction.equals("RECEIVE", true) || item.status != "RECEIVING") return@launch
+        val transferId = incomingTransferRows.entries.firstOrNull { it.value == item.id }?.key
+        if (transferId != null) {
+            sendWifiDirectBytesAsync(TransferProtocol.frame(
+                TransferProtocol.TYPE_CANCEL,
+                TransferProtocol.transferIdBody(transferId),
+            ))
+            withContext(Dispatchers.IO) { resumableReceiver.discard(transferId) }
+            incomingTransferRows.remove(transferId)
+            incomingTransferMimes.remove(transferId)
+            dao.update(item.copy(status = "REJECTED"))
+            incomingTransferCount.value = incomingTransferMimes.size
+            updateTransferServiceIfIdle()
         }
     }
 
