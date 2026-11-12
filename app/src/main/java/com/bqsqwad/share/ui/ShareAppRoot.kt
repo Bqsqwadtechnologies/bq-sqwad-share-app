@@ -272,8 +272,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             BrandHeader()
                             Text("SHARE", style = MaterialTheme.typography.labelLarge)
                             listOf(
-                                (if (connectedPeers.isNotEmpty()) "Send · Already connected" else "Send") to "send",
-                                (if (connectedPeers.isNotEmpty()) "Receive · Already connected" else "Receive") to "receive",
+                                (if (connectedPeerIds.isNotEmpty()) "Send · Already connected" else "Send") to "send",
+                                (if (connectedPeerIds.isNotEmpty()) "Receive · Already connected" else "Receive") to "receive",
                                 "Bluetooth" to "bluetooth",
                                 "Contacts" to "contacts",
                                 "Computer/iPhone" to "computer",
@@ -284,7 +284,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                     selected = currentRoute == route,
                                     onClick = {
                                         scope.launch { drawerState.close() }
-                                        if (route in setOf("send", "receive") && connectedPeers.isNotEmpty()) {
+                                        if (route in setOf("send", "receive") && connectedPeerIds.isNotEmpty()) {
                                             nav.navigate("home") {
                                                 popUpTo("home") { inclusive = false }
                                                 launchSingleTop = true
