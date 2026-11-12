@@ -59,6 +59,7 @@ private data class HostPlan(val mode: LinkMode, val ssid: String, val passphrase
 private data class OutgoingShareFile(val file: File, val mime: String, val bytes: Long, val displayName: String)
 
 private class TransferRejectedException(message: String) : Exception(message)
+private class TransferPausedException : Exception("Transfer paused by the receiving device.")
 
 data class ChatMessage(
     val id: Long,
@@ -191,6 +192,7 @@ class ShareViewModel @Inject constructor(
                     if (handleWifiDirectControl(plain)) return@collect
                     if (handleChatPayload(wifiPeerId, plain)) return@collect
                     if (!chatSessionReady.value) return@collect
+                    if (handleTransferQueueControl(plain)) return@collect
                     handleResumableFrame(wifiPeerId, plain)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -1024,6 +1026,8 @@ class ShareViewModel @Inject constructor(
             if (source.name.startsWith("outgoing-")) withContext(Dispatchers.IO) { source.delete() }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: TransferPausedException) {
+            dao.update(row.copy(status = "PAUSED", bytesDone = acknowledgedBytes))
         } catch (rejected: TransferRejectedException) {
             dao.update(row.copy(status = "FAILED", bytesDone = acknowledgedBytes))
             incomingTransferMessage.value = rejected.message ?: "The receiving device could not accept this file."
@@ -1060,6 +1064,11 @@ class ShareViewModel @Inject constructor(
                 if (cancelledId == transferId) {
                     throw TransferRejectedException("The receiving device rejected this file or does not have enough free storage.")
                 }
+                return@first false
+            }
+            if (parsed.type == TransferProtocol.TYPE_PAUSE) {
+                val pausedId = runCatching { TransferProtocol.parseTransferId(parsed.body) }.getOrNull()
+                if (pausedId == transferId) throw TransferPausedException()
                 return@first false
             }
             if (parsed.type != expectedType) return@first false
@@ -1236,11 +1245,64 @@ class ShareViewModel @Inject constructor(
 
     fun pauseTransfer(item: TransferEntity) = viewModelScope.launch {
         if (!item.direction.equals("SEND", true)) return@launch
+        val transferId = "bq" + store.stableDeviceId().replace("-", "").take(32) + "_" + item.id
+        sendWifiDirectBytesAsync(TransferProtocol.frame(
+            TransferProtocol.TYPE_PAUSE,
+            TransferProtocol.transferIdBody(transferId),
+        ))
         activeResumableTransfers.remove(item.id)?.cancel()
         pendingOutgoingQueue.removeIf { it.id == item.id }
         dao.update(item.copy(status = "PAUSED"))
         pumpOutgoingQueue()
         updateTransferServiceIfIdle()
+    }
+
+    fun pauseIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
+        if (!item.direction.equals("RECEIVE", true) || item.status != "RECEIVING") return@launch
+        val transferId = incomingTransferRows.entries.firstOrNull { it.value == item.id }?.key ?: return@launch
+        sendWifiDirectBytes(TransferProtocol.frame(
+            TransferProtocol.TYPE_PAUSE,
+            TransferProtocol.transferIdBody(transferId),
+        ))
+        dao.update(item.copy(status = "PAUSED"))
+    }
+
+    fun resumeIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
+        if (!item.direction.equals("RECEIVE", true) || item.status != "PAUSED") return@launch
+        val transferId = incomingTransferRows.entries.firstOrNull { it.value == item.id }?.key ?: return@launch
+        sendWifiDirectBytes(TransferProtocol.frame(
+            TransferProtocol.TYPE_RESUME_REQUEST,
+            TransferProtocol.transferIdBody(transferId),
+        ))
+        dao.update(item.copy(status = "RECEIVING"))
+    }
+
+    private fun handleTransferQueueControl(bytes: ByteArray): Boolean {
+        val frame = runCatching { TransferProtocol.parse(bytes) }.getOrNull() ?: return false
+        return when (frame.type) {
+            TransferProtocol.TYPE_PAUSE -> {
+                val transferId = runCatching { TransferProtocol.parseTransferId(frame.body) }.getOrNull()
+                    ?: return false
+                val rowId = incomingTransferRows[transferId] ?: return false
+                viewModelScope.launch {
+                    dao.findById(rowId)?.let { dao.update(it.copy(status = "PAUSED")) }
+                }
+                true
+            }
+            TransferProtocol.TYPE_RESUME_REQUEST -> {
+                val transferId = runCatching { TransferProtocol.parseTransferId(frame.body) }.getOrNull()
+                    ?: return false
+                val rowId = transferId.substringAfterLast('_').toLongOrNull() ?: return false
+                viewModelScope.launch {
+                    val row = dao.findById(rowId)
+                    if (row != null && row.direction.equals("SEND", true) && row.status == "PAUSED") {
+                        retryTransfer(row)
+                    }
+                }
+                true
+            }
+            else -> false
+        }
     }
 
     fun rejectIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
