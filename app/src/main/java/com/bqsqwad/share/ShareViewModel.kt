@@ -1234,6 +1234,9 @@ class ShareViewModel @Inject constructor(
                 val failedId = runCatching { TransferProtocol.parseTransferId(frame.body) }.getOrNull()
                 if (failedId != null) {
                     incomingTransferMimes.remove(failedId)
+                    incomingTransferRows.remove(failedId)?.let { rowId ->
+                        dao.findById(rowId)?.let { dao.update(it.copy(status = "FAILED")) }
+                    }
                     incomingTransferCount.value = incomingTransferMimes.size
                 }
                 updateTransferServiceIfIdle()
@@ -1260,7 +1263,7 @@ class ShareViewModel @Inject constructor(
     fun pauseIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
         if (!item.direction.equals("RECEIVE", true) || item.status != "RECEIVING") return@launch
         val transferId = incomingTransferRows.entries.firstOrNull { it.value == item.id }?.key ?: return@launch
-        sendWifiDirectBytes(TransferProtocol.frame(
+        sendWifiDirectBytesAsync(TransferProtocol.frame(
             TransferProtocol.TYPE_PAUSE,
             TransferProtocol.transferIdBody(transferId),
         ))
@@ -1270,7 +1273,7 @@ class ShareViewModel @Inject constructor(
     fun resumeIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
         if (!item.direction.equals("RECEIVE", true) || item.status != "PAUSED") return@launch
         val transferId = incomingTransferRows.entries.firstOrNull { it.value == item.id }?.key ?: return@launch
-        sendWifiDirectBytes(TransferProtocol.frame(
+        sendWifiDirectBytesAsync(TransferProtocol.frame(
             TransferProtocol.TYPE_RESUME_REQUEST,
             TransferProtocol.transferIdBody(transferId),
         ))
