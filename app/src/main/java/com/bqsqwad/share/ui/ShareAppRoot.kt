@@ -259,7 +259,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             // Pairing, transfers, chat, settings, and the private vault remain ad-free.
             val adVisibleRoutes = setOf(
                 "home", "search", "files", "history", "favorites", "storage-intelligence", "more",
-                "device-hub", "cleaner", "folder-transfer", "team-sharing",
+                "team-sharing",
                 "library/{section}", "media/{kind}",
             )
             ModalNavigationDrawer(
@@ -366,11 +366,9 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 ) { adPadding ->
                     val wideLayout = LocalConfiguration.current.screenWidthDp >= 720
                     val sideNativeUnit = when (currentRoute) {
-                        "search", "files", "folder-transfer" -> AdUnits.FILES_NATIVE
+                        "search", "files" -> AdUnits.FILES_NATIVE
                         "favorites" -> AdUnits.FAVORITES_NATIVE
-                        "device-hub" -> AdUnits.APPS_NATIVE
-                        "cleaner" -> AdUnits.PHOTOS_NATIVE
-                        "team-sharing" -> AdUnits.TEAM_NATIVE
+                                                "team-sharing" -> AdUnits.TEAM_NATIVE
                         "library/{section}" -> if (backStackEntry?.arguments?.getString("section") == "apps") AdUnits.APPS_NATIVE else AdUnits.FILES_NATIVE
                         "media/{kind}" -> when (backStackEntry?.arguments?.getString("kind")) {
                             "photos" -> AdUnits.PHOTOS_NATIVE
