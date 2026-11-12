@@ -1011,6 +1011,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 },
                 onOutgoing = { nav.navigate("outgoing") { launchSingleTop = true } },
                 onIncoming = { nav.navigate("incoming") { launchSingleTop = true } },
+                connected = connectedPeers.isNotEmpty(),
                 visible = selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
             )
         }
@@ -1028,19 +1029,20 @@ private fun HomeConnectionDock(
     onReceive: () -> Unit,
     onOutgoing: () -> Unit,
     onIncoming: () -> Unit,
+    connected: Boolean,
     visible: Boolean = true,
 ) {
-    if (!visible) return
+    if (!visible && !connected) return
     var actionsExpanded by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 0.dp, top = 4.dp).animateContentSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (outgoingCount > 0 || incomingCount > 0) {
+        if (connected) {
             TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount, onOutgoing, onIncoming)
         }
-        Row(
+        if (visible) Row(
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1093,7 +1095,7 @@ private fun HomeConnectionDock(
                 }
             }
         }
-        Text(
+        if (visible) Text(
             if (actionsExpanded) "Tap the logo to close" else "Tap the logo to connect devices",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1131,7 +1133,7 @@ private fun TransferPulseStatus(
             pulse,
             onClick = onOutgoing,
         )
-        TransferGlowCircle(Modifier.weight(1f), incomingCount.toString(), "Receiving", pulse, onClick = onIncoming)
+        TransferGlowCircle(Modifier.weight(1f), incomingCount.toString(), "Receive", pulse, onClick = onIncoming)
     }
 }
 
