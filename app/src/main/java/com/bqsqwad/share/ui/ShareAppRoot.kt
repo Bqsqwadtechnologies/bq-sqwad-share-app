@@ -272,8 +272,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                             BrandHeader()
                             Text("SHARE", style = MaterialTheme.typography.labelLarge)
                             listOf(
-                                "Send" to "send",
-                                "Receive" to "receive",
+                                (if (connectedPeers.isNotEmpty()) "Send · Already connected" else "Send") to "send",
+                                (if (connectedPeers.isNotEmpty()) "Receive · Already connected" else "Receive") to "receive",
                                 "Bluetooth" to "bluetooth",
                                 "Contacts" to "contacts",
                                 "Computer/iPhone" to "computer",
@@ -284,7 +284,14 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                     selected = currentRoute == route,
                                     onClick = {
                                         scope.launch { drawerState.close() }
-                                        nav.navigate(route) { launchSingleTop = true }
+                                        if (route in setOf("send", "receive") && connectedPeers.isNotEmpty()) {
+                                            nav.navigate("home") {
+                                                popUpTo("home") { inclusive = false }
+                                                launchSingleTop = true
+                                            }
+                                        } else {
+                                            nav.navigate(route) { launchSingleTop = true }
+                                        }
                                     },
                                 )
                             }
@@ -431,6 +438,8 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         composable("contacts") { ContactTransferScreen(nav, vm) }
                         composable("picker") { Picker(nav, vm, ads, adFree) }
                         composable("history") { History(nav, vm, ads, adFree) }
+                        composable("outgoing") { History(nav, vm, ads, adFree, "SEND") }
+                        composable("incoming") { History(nav, vm, ads, adFree, "RECEIVE") }
                         composable("library/{section}") { entry ->
                             val section = entry.arguments?.getString("section").orEmpty()
                             val unit = if (section == "apps") AdUnits.APPS_NATIVE else AdUnits.FILES_NATIVE
@@ -992,8 +1001,16 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 remainingSendBytes = remainingSendBytes,
                 outgoingCount = outgoingCount,
                 incomingCount = incomingCount,
-                onSend = { nav.navigate("send") { launchSingleTop = true } },
-                onReceive = { nav.navigate("receive") { launchSingleTop = true } },
+                onSend = {
+                    if (connectedPeers.isNotEmpty()) nav.navigate("picker") { launchSingleTop = true }
+                    else nav.navigate("send") { launchSingleTop = true }
+                },
+                onReceive = {
+                    if (connectedPeers.isNotEmpty()) nav.navigate("home") { launchSingleTop = true }
+                    else nav.navigate("receive") { launchSingleTop = true }
+                },
+                onOutgoing = { nav.navigate("outgoing") { launchSingleTop = true } },
+                onIncoming = { nav.navigate("incoming") { launchSingleTop = true } },
                 visible = selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
             )
         }
@@ -1009,6 +1026,8 @@ private fun HomeConnectionDock(
     incomingCount: Int,
     onSend: () -> Unit,
     onReceive: () -> Unit,
+    onOutgoing: () -> Unit,
+    onIncoming: () -> Unit,
     visible: Boolean = true,
 ) {
     if (!visible) return
@@ -1019,7 +1038,7 @@ private fun HomeConnectionDock(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (outgoingCount > 0 || incomingCount > 0) {
-            TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount)
+            TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount, onOutgoing, onIncoming)
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -1083,7 +1102,13 @@ private fun HomeConnectionDock(
 }
 
 @Composable
-private fun TransferPulseStatus(remainingSendBytes: Long, outgoingCount: Int, incomingCount: Int) {
+private fun TransferPulseStatus(
+    remainingSendBytes: Long,
+    outgoingCount: Int,
+    incomingCount: Int,
+    onOutgoing: () -> Unit,
+    onIncoming: () -> Unit,
+) {
     val transition = rememberInfiniteTransition(label = "transfer-pulse")
     val pulse by transition.animateFloat(
         initialValue = 0.94f,
@@ -1104,14 +1129,21 @@ private fun TransferPulseStatus(remainingSendBytes: Long, outgoingCount: Int, in
             MediaRepository.formatBytes(remainingSendBytes),
             if (outgoingCount == 1) "1 file left" else "$outgoingCount files left",
             pulse,
+            onClick = onOutgoing,
         )
-        TransferGlowCircle(Modifier.weight(1f), incomingCount.toString(), "Receiving", pulse)
+        TransferGlowCircle(Modifier.weight(1f), incomingCount.toString(), "Receiving", pulse, onClick = onIncoming)
     }
 }
 
 @Composable
-private fun TransferGlowCircle(modifier: Modifier, value: String, label: String, pulse: Float) {
-    Box(modifier.height(78.dp), contentAlignment = Alignment.Center) {
+private fun TransferGlowCircle(
+    modifier: Modifier,
+    value: String,
+    label: String,
+    pulse: Float,
+    onClick: () -> Unit,
+) {
+    Box(modifier.height(78.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         val primary = MaterialTheme.colorScheme.primary
         // Three complete blue rings create the soft, layered glow requested for active transfers.
         // This composable only exists while a send or receive is active, so the pulse stops on completion.
@@ -1560,9 +1592,16 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
 }
 
 @Composable
-private fun History(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adFree: Boolean) {
+private fun History(
+    nav: NavHostController,
+    vm: ShareViewModel,
+    ads: AdManager,
+    adFree: Boolean,
+    directionFilter: String? = null,
+) {
     val adsAllowed by ads.canRequestAdsState.collectAsState()
-    val history by vm.history.collectAsState()
+    val allHistory by vm.history.collectAsState()
+    val history = allHistory.filter { directionFilter == null || it.direction.equals(directionFilter, true) }
     val connected by vm.connectedPeerIds.collectAsState()
     var retryItem by remember { mutableStateOf<TransferEntity?>(null) }
     Scaffold { pad ->
