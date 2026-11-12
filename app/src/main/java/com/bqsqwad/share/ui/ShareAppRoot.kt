@@ -1128,8 +1128,9 @@ private fun TransferPulseStatus(
     ) {
         TransferGlowCircle(
             Modifier.weight(1f),
-            MediaRepository.formatBytes(remainingSendBytes),
-            if (outgoingCount == 1) "1 file left" else "$outgoingCount files left",
+            outgoingCount.toString(),
+            (if (outgoingCount == 1) "1 file left" else "$outgoingCount files left") +
+                " · " + MediaRepository.formatBytes(remainingSendBytes),
             pulse,
             onClick = onOutgoing,
         )
@@ -1658,6 +1659,11 @@ private fun History(
                                 TextButton(onClick = { vm.cancelTransfer(item) }) { Text("Cancel") }
                             }
                             if (item.direction.equals("RECEIVE", true) && item.status == "RECEIVING") {
+                                TextButton(onClick = { vm.pauseIncomingTransfer(item) }) { Text("Pause") }
+                                TextButton(onClick = { vm.rejectIncomingTransfer(item) }) { Text("Reject") }
+                            }
+                            if (item.direction.equals("RECEIVE", true) && item.status == "PAUSED") {
+                                TextButton(onClick = { vm.resumeIncomingTransfer(item) }) { Text("Resume") }
                                 TextButton(onClick = { vm.rejectIncomingTransfer(item) }) { Text("Reject") }
                             }
                             if (item.direction.equals("RECEIVE", true) && item.status == "DONE") {
