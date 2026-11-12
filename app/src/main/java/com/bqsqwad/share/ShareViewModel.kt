@@ -332,9 +332,9 @@ class ShareViewModel @Inject constructor(
                 // negotiation. Include the p2p interface and allow it time to become visible
                 // instead of failing immediately with an empty address list.
                 var addresses = emptyList<String>()
-                repeat(10) {
+                for (attempt in 0 until 10) {
                     addresses = wifiDirect.localIpv4Candidates().ifEmpty { oldIps }
-                    if (addresses.isNotEmpty()) return@repeat
+                    if (addresses.isNotEmpty()) break
                     delay(250L)
                 }
                 check(addresses.isNotEmpty()) {
