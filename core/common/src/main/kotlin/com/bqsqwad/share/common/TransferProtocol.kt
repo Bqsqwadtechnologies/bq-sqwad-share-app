@@ -23,6 +23,8 @@ object TransferProtocol {
     const val TYPE_COMPLETE: Byte = 6
     const val TYPE_CANCEL: Byte = 7
     const val TYPE_RESUME: Byte = 8
+    const val TYPE_PAUSE: Byte = 9
+    const val TYPE_RESUME_REQUEST: Byte = 10
     const val DEFAULT_CHUNK = 256 * 1024
     const val MAX_CHUNK = 1024 * 1024
     const val MAX_RESUMABLE_CHUNK = 256 * 1024
