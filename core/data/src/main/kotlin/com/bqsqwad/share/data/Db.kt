@@ -38,6 +38,9 @@ interface TransferDao {
     @Update
     suspend fun update(entity: TransferEntity)
 
+    @Query("SELECT * FROM transfers WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): TransferEntity?
+
     @Query("DELETE FROM transfers")
     suspend fun clear()
 
