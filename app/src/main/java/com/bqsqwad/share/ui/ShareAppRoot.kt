@@ -169,6 +169,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
 
 private const val TERMS = "https://bqsqwadtechnologies.github.io/bq-sqwad-share-app/terms.html"
@@ -840,17 +843,34 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                     Text("${selectedApps.size} selected", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                                     TextButton(onClick = {
                                         val chosen = installedApps.filter { it.packageName in selectedApps }
-                                        val apkFiles = chosen.flatMap { it.apkPaths }.map(::File).filter { it.isFile }
-                                        if (apkFiles.isEmpty()) {
-                                            Toast.makeText(context, "The selected apps do not have readable APK files.", Toast.LENGTH_LONG).show()
-                                        } else {
-                                            // One app can contain a base APK plus required split APKs.
-                                            // Queue the complete install set once and let the single root
-                                            // dispatcher send it after secure pairing is ready.
-                                            vm.queueLocalFiles(apkFiles, autoSend = true)
-                                            selectedApps = emptySet()
-                                            if (connectedPeers.isEmpty()) {
-                                                nav.navigate("send") { launchSingleTop = true }
+                                        scope.launch {
+                                            val appBundles = withContext(Dispatchers.IO) {
+                                                chosen.mapNotNull { app ->
+                                                    val apkFiles = app.apkPaths.map(::File).filter { it.isFile && it.canRead() }
+                                                    if (apkFiles.isEmpty()) return@mapNotNull null
+                                                    val safeName = app.packageName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                                    val bundle = File(context.cacheDir, "outgoing-$safeName.apks")
+                                                    runCatching {
+                                                        ZipOutputStream(bundle.outputStream().buffered()).use { zip ->
+                                                            apkFiles.forEachIndexed { index, apk ->
+                                                                val entryName = if (index == 0) "base.apk" else "splits/split-$index.apk"
+                                                                zip.putNextEntry(ZipEntry(entryName))
+                                                                apk.inputStream().buffered().use { input -> input.copyTo(zip) }
+                                                                zip.closeEntry()
+                                                            }
+                                                        }
+                                                    }.getOrNull()?.let { bundle.takeIf { it.isFile && it.length() > 0L } }
+                                                }
+                                            }
+                                            if (appBundles.isEmpty()) {
+                                                Toast.makeText(context, "The selected apps do not have readable APK files.", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                // One archive per selected app keeps split APKs together as one transfer.
+                                                vm.queueLocalFiles(appBundles, autoSend = true)
+                                                selectedApps = emptySet()
+                                                if (connectedPeers.isEmpty()) {
+                                                    nav.navigate("send") { launchSingleTop = true }
+                                                }
                                             }
                                         }
                                     }) {
@@ -886,7 +906,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                 val systemApps = installedApps.filter { it.isSystem }
                                 val receivedNotInstalled = transferHistory
                                     .filter { it.direction.equals("RECEIVE", true) && it.status != "DELETED" }
-                                    .filter { it.localPath?.let { path -> File(path).let { file -> file.isFile && file.canRead() && file.extension.equals("apk", true) } } == true }
+                                    .filter { it.localPath?.let { path -> File(path).let { file -> file.isFile && file.canRead() && file.extension.lowercase() in setOf("apk", "apks") } } == true }
                                     .distinctBy { it.localPath }
                                     .filter { received ->
                                         val pkg = received.localPath?.let { path ->
@@ -903,7 +923,11 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             Icon(Icons.Filled.PhoneAndroid, contentDescription = "Received app", modifier = Modifier.size(38.dp))
                                             Text(received.displayName.removeSuffix(".apk"), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             Text("Not installed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            TextButton(onClick = { openReceivedFile(context, received) }) { Text("Install") }
+                                            TextButton(onClick = {
+                                                val receivedFile = received.localPath?.let(::File)
+                                                if (receivedFile?.extension.equals("apks", true)) installReceivedAppBundle(context, receivedFile)
+                                                else openReceivedFile(context, received)
+                                            }) { Text("Install") }
                                         }
                                     }
                                 }
@@ -2137,6 +2161,73 @@ private fun Computer(vm: ShareViewModel) {
             enabled = url != null,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.disconnect)) }
+    }
+}
+
+private fun installReceivedAppBundle(context: Context, archive: File) {
+    if (android.os.Build.VERSION.SDK_INT >= 26 &&
+        !context.packageManager.canRequestPackageInstalls()
+    ) {
+        Toast.makeText(
+            context,
+            "Allow BQ Sqwad Share to install apps, then tap Install again.",
+            Toast.LENGTH_LONG,
+        ).show()
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return
+    }
+
+    var session: android.content.pm.PackageInstaller.Session? = null
+    try {
+        require(archive.isFile && archive.canRead()) { "The received app bundle is unavailable." }
+        val installer = context.packageManager.packageInstaller
+        val sessionId = installer.createSession(
+            android.content.pm.PackageInstaller.SessionParams(
+                android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL,
+            ),
+        )
+        session = installer.openSession(sessionId)
+        var apkCount = 0
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
+                    val originalName = entry.name.substringAfterLast('/').ifBlank { "split.apk" }
+                    val installName = if (apkCount == 0) "base.apk" else "split-$apkCount.apk"
+                    session.openWrite(installName, 0L, -1L).use { output ->
+                        zip.copyTo(output)
+                        session.fsync(output)
+                    }
+                    apkCount++
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        require(apkCount > 0) { "No APK files were found in this app bundle." }
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, com.bqsqwad.share.MainActivity::class.java)
+        val pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            if (android.os.Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0
+        val callback = android.app.PendingIntent.getActivity(context, sessionId, launchIntent, pendingFlags)
+        session.commit(callback.intentSender)
+        Toast.makeText(context, "App installation started. Follow the Android installer prompts.", Toast.LENGTH_LONG).show()
+    } catch (failure: Exception) {
+        runCatching { session?.abandon() }
+        Toast.makeText(
+            context,
+            failure.message ?: "Could not install this received app bundle.",
+            Toast.LENGTH_LONG,
+        ).show()
+    } finally {
+        runCatching { session?.close() }
     }
 }
 
