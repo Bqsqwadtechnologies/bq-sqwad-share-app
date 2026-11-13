@@ -398,7 +398,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                     }
                     val sideBannerUnit = when (currentRoute) {
                         "home" -> AdUnits.HOME_BANNER
-                        "history" -> AdUnits.HISTORY_BANNER
+                        "history", "settings" -> AdUnits.HISTORY_BANNER
                         "more" -> AdUnits.MORE_BANNER
                         "storage-intelligence", "cleaner" -> AdUnits.STORAGE_BANNER
                         else -> null
