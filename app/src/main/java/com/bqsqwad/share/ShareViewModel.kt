@@ -1160,7 +1160,7 @@ class ShareViewModel @Inject constructor(
         endpointId: String,
         frames: List<ByteArray>,
         transferId: String,
-        expectedOffset: Long,
+        expectedOffset: Long?,
         expectedType: Byte = TransferProtocol.TYPE_ACK,
     ): TransferProtocol.ParsedFrame = coroutineScope {
         require(frames.isNotEmpty()) { "A transfer window must contain at least one frame." }
