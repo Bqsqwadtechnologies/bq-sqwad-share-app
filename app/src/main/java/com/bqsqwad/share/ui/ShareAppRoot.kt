@@ -194,6 +194,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
     val incomingTransfers by vm.incomingTransferCount.collectAsState()
     var historyAdTrackingReady by remember { mutableStateOf(false) }
     val previousAdTransferStates = remember { mutableMapOf<Long, String>() }
+    var lastTransferInterstitialAt by remember { mutableStateOf(0L) }
     LaunchedEffect(adHistory, adsAllowed, settings?.adFreeUntil, incomingTransfers) {
         if (!historyAdTrackingReady) {
             adHistory.forEach { previousAdTransferStates[it.id] = it.status }
@@ -203,6 +204,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 val previous = previousAdTransferStates[item.id]
                 if (item.status == "DONE" && previous != "DONE" &&
                     incomingTransfers == 0 &&
+                    System.currentTimeMillis() - lastTransferInterstitialAt >= 90_000L &&
                     adHistory.none { it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") } &&
                     (previous != null || item.createdAt >= System.currentTimeMillis() - 120_000L)
                 ) {
@@ -212,8 +214,9 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         incomingTransfers == 0 &&
                         adHistory.none { it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE") } &&
                         !activity.isFinishing && !activity.isDestroyed
-                    if (stillSafeToShow) {
+                    if (stillSafeToShow && System.currentTimeMillis() - lastTransferInterstitialAt >= 90_000L) {
                         ads.showTransferComplete(activity, item.displayName.startsWith("outgoing-folder-", ignoreCase = true))
+                        lastTransferInterstitialAt = System.currentTimeMillis()
                     }
                 }
                 previousAdTransferStates[item.id] = item.status
