@@ -810,7 +810,7 @@ class ShareViewModel @Inject constructor(
     fun clearQueuedFiles() { pendingUris.value = emptyList(); pendingLocalFiles.value = emptyList(); autoSendPending.value = false }
 
     /** Copies picked content URIs into app-private cache before streaming them over Wi-Fi Direct. */
-    fun sendQueuedFiles(endpointId: String) = viewModelScope.launch {
+    fun sendQueuedFiles(endpointId: String): Job = viewModelScope.launch {
         if (!sendingQueuedFiles.compareAndSet(false, true)) return@launch
         try {
         autoSendPending.value = false
