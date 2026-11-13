@@ -844,6 +844,13 @@ class ShareViewModel @Inject constructor(
         }
     }
 
+    fun addSelectedTransferItems(uris: List<Uri>, files: List<File>) {
+        val mergedUris = (selectedTransferUris.value + uris).distinct()
+        val mergedFiles = (selectedTransferFiles.value + files.filter { it.isFile && it.canRead() })
+            .distinctBy { it.absolutePath }
+        replaceSelectedTransferItems(mergedUris, mergedFiles)
+    }
+
     fun clearSelectedTransferItems() {
         selectedTransferUris.value = emptyList()
         selectedTransferFiles.value = emptyList()
