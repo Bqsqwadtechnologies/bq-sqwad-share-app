@@ -853,7 +853,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                                     runCatching {
                                                         ZipOutputStream(bundle.outputStream().buffered()).use { zip ->
                                                             apkFiles.forEachIndexed { index, apk ->
-                                                                val entryName = if (index == 0) "base.apk" else "splits/split-$index.apk"
+                                                                val entryName = if (index == 0) "base.apk" else "splits/${apk.name}"
                                                                 zip.putNextEntry(ZipEntry(entryName))
                                                                 apk.inputStream().buffered().use { input -> input.copyTo(zip) }
                                                                 zip.closeEntry()
@@ -921,7 +921,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                     items(receivedNotInstalled, key = { "received-apk:" + it.id }) { received ->
                                         Column(Modifier.fillMaxWidth().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Icon(Icons.Filled.PhoneAndroid, contentDescription = "Received app", modifier = Modifier.size(38.dp))
-                                            Text(received.displayName.removeSuffix(".apk"), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            Text(received.displayName.removeSuffix(".apk").removeSuffix(".apks").removePrefix("outgoing-"), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             Text("Not installed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             TextButton(onClick = {
                                                 val receivedFile = received.localPath?.let(::File)
@@ -2199,8 +2199,8 @@ private fun installReceivedAppBundle(context: Context, archive: File) {
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
-                    val originalName = entry.name.substringAfterLast('/').ifBlank { "split.apk" }
-                    val installName = if (apkCount == 0) "base.apk" else "split-$apkCount.apk"
+                    val originalName = entry.name.substringAfterLast('/').ifBlank { "split-$apkCount.apk" }
+                    val installName = if (apkCount == 0) "base.apk" else originalName
                     session.openWrite(installName, 0L, -1L).use { output ->
                         zip.copyTo(output)
                         session.fsync(output)
