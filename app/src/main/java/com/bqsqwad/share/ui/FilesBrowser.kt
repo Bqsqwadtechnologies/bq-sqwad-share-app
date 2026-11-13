@@ -102,6 +102,9 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     val selectedUris = remember { mutableStateMapOf<String, Uri>() }
     val selectedFiles = remember { mutableStateMapOf<String, List<File>>() }
     LaunchedEffect(selected.size) { onSelectionChanged(selected.isNotEmpty()) }
+    LaunchedEffect(selected.toMap(), selectedUris.toMap(), selectedFiles.toMap()) {
+        vm.replaceSelectedTransferItems(selectedUris.values.toList(), selectedFiles.values.flatten())
+    }
     var shareDialog by remember { mutableStateOf(false) }
     var deleteReceivedItem by remember { mutableStateOf<TransferEntity?>(null) }
     var previewItem by remember { mutableStateOf<ShareMediaItem?>(null) }
@@ -552,7 +555,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                             }
                         },
                     ) { Icon(Icons.Filled.FolderZip, contentDescription = if (archiving) "Creating archive" else "Create ZIP") }
-                    IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear() }) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
+                    IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear(); vm.clearSelectedTransferItems() }) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
                     IconButton(onClick = { shareDialog = true }) { Icon(Icons.Filled.Send, contentDescription = "Send selected items") }
                 }
             }
@@ -627,8 +630,8 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Button(onClick = {
-                        vm.queueFiles(selectedUris.values.toList(), autoSend = true)
-                        vm.queueLocalFiles(selectedFiles.values.flatten(), autoSend = true)
+                        vm.replaceSelectedTransferItems(selectedUris.values.toList(), selectedFiles.values.flatten())
+                        vm.sendSelectedTransferItems(autoSend = true)
                         shareDialog = false
                         nav.navigate("send")
                     }) { Icon(Icons.Filled.Send, contentDescription = "Send nearby") }
