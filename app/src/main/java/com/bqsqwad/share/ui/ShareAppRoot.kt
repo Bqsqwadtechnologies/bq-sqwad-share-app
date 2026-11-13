@@ -1082,6 +1082,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 onOutgoing = { nav.navigate("outgoing") { launchSingleTop = true } },
                 onIncoming = { nav.navigate("incoming") { launchSingleTop = true } },
                 connected = connectedPeers.isNotEmpty(),
+                onDisconnect = { vm.disconnectWifiDirect() },
                 visible = selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
             )
         }
@@ -1100,6 +1101,7 @@ private fun HomeConnectionDock(
     onOutgoing: () -> Unit,
     onIncoming: () -> Unit,
     connected: Boolean,
+    onDisconnect: () -> Unit,
     visible: Boolean = true,
 ) {
     if (!visible && !connected) return
@@ -1127,6 +1129,10 @@ private fun HomeConnectionDock(
                     )
                 }
                 Text("Send", style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = onDisconnect) {
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text("Disconnect")
+                }
             }
         } else if (visible) {
             Row(
@@ -1607,7 +1613,8 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             }
             scanned.isNotBlank() -> {
-                val failed = !joinBusy && !secureReady && message.isNotBlank()
+                val failed = !joinBusy && !secureReady &&
+                    (message.isNotBlank() || !wifiError.isNullOrBlank())
                 PairingAnimation(connected = false, failed = failed)
                 Text(
                     if (failed) "Connection failed" else joinStatus.ifBlank { "Connecting to the other phone…" },
@@ -1615,7 +1622,11 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (failed) {
-                    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        message.ifBlank { wifiError ?: "The secure data connection could not be established. Scan again." },
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Button(onClick = {
                         vm.stopReceiveSession()
                         nav.navigate("scan") { launchSingleTop = true }
