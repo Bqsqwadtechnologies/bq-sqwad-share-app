@@ -106,18 +106,22 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
         vm.replaceSelectedTransferItems(selectedUris.values.toList(), selectedFiles.values.flatten())
     }
     LaunchedEffect(vm) {
-        vm.selectedTransferUris.collect { uris ->
-            if (uris.isEmpty() && vm.selectedTransferFiles.value.isEmpty()) {
-                selected.clear()
-                selectedUris.clear()
-                selectedFiles.clear()
+        launch {
+            vm.selectedTransferUris.collect { uris ->
+                if (uris.isEmpty() && vm.selectedTransferFiles.value.isEmpty()) {
+                    selected.clear()
+                    selectedUris.clear()
+                    selectedFiles.clear()
+                }
             }
         }
-        vm.selectedTransferFiles.collect { files ->
-            if (files.isEmpty() && vm.selectedTransferUris.value.isEmpty()) {
-                selected.clear()
-                selectedUris.clear()
-                selectedFiles.clear()
+        launch {
+            vm.selectedTransferFiles.collect { files ->
+                if (files.isEmpty() && vm.selectedTransferUris.value.isEmpty()) {
+                    selected.clear()
+                    selectedUris.clear()
+                    selectedFiles.clear()
+                }
             }
         }
     }
