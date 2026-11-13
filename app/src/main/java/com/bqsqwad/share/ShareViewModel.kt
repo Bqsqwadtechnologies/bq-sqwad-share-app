@@ -848,7 +848,9 @@ class ShareViewModel @Inject constructor(
                     }
                     val mime = resolver.getType(uri) ?: "application/octet-stream"
                     val target = File(context.cacheDir, "outgoing-${System.currentTimeMillis()}-${name.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
-                    resolver.openInputStream(uri)?.use { input -> target.outputStream().use(input::copyTo) }
+                    resolver.openInputStream(uri)?.buffered(256 * 1024)?.use { input ->
+                        target.outputStream().buffered(256 * 1024).use { output -> input.copyTo(output, 256 * 1024) }
+                    }
                         ?: error("Unable to read selected file")
                     OutgoingShareFile(target, mime, size.takeIf { it > 0L } ?: target.length(), name)
                 }
