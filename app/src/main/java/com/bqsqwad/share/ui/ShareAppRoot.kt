@@ -73,6 +73,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -170,6 +171,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
@@ -276,7 +278,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             // Pairing, transfers, chat, settings, and the private vault remain ad-free.
             val adVisibleRoutes = setOf(
                 "home", "search", "files", "history", "favorites", "storage-intelligence", "more",
-                "team-sharing",
+                "team-sharing", "settings", "cleaner",
                 "library/{section}", "media/{kind}",
             )
             ModalNavigationDrawer(
@@ -368,7 +370,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                         adUnitId = when (currentRoute) {
                                             "history", "settings" -> AdUnits.HISTORY_BANNER
                                             "more" -> AdUnits.MORE_BANNER
-                                            "storage-intelligence" -> AdUnits.STORAGE_BANNER
+                                            "storage-intelligence", "cleaner" -> AdUnits.STORAGE_BANNER
                                             else -> AdUnits.HOME_BANNER
                                         },
                                         modifier = Modifier.weight(1f),
@@ -745,6 +747,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val queuedHomeFiles by vm.pendingLocalFiles.collectAsState()
     val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE", "PAUSED") }
     val outgoingCount = activeOutgoing.size
+    val activeIncoming = transferHistory.filter { it.direction.equals("RECEIVE", true) && it.status == "RECEIVING" }
     val remainingSendBytes = activeOutgoing.sumOf { (it.bytes - it.bytesDone).coerceAtLeast(0L) }
 
     LaunchedEffect(context) {
@@ -1037,6 +1040,23 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 7 -> FilesBrowser(nav, vm, initialTab = "received", showCategoryTabs = false, showSearch = false, onSelectionChanged = { selected -> selectedHomePages = if (selected) selectedHomePages + page else selectedHomePages - page })
                 else -> StorageIntelligenceScreen(onOpenCleaner = { nav.navigate("cleaner") }, compact = true)
             }
+            }
+            if (activeIncoming.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    activeIncoming.take(3).forEach { item ->
+                        Card(Modifier.fillMaxWidth().clickable { nav.navigate("incoming") { launchSingleTop = true } }) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TransferItemIcon(item)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(item.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                    Text("Receiving · ${MediaRepository.formatBytes(item.bytesDone)} of ${MediaRepository.formatBytes(item.bytes)}", style = MaterialTheme.typography.bodySmall)
+                                    val progress = if (item.bytes > 0L) (item.bytesDone.toFloat() / item.bytes.toFloat()).coerceIn(0f, 1f) else 0f
+                                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    }
+                }
             }
             HomeConnectionDock(
                 remainingSendBytes = remainingSendBytes,
@@ -1640,6 +1660,63 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
 }
 
 @Composable
+private fun TransferItemIcon(item: TransferEntity) {
+    val context = LocalContext.current
+    var appIcon by remember(item.id, item.localPath) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    LaunchedEffect(item.id, item.localPath, item.mime) {
+        appIcon = withContext(Dispatchers.IO) { loadTransferAppIcon(context, item) }
+    }
+    Box(
+        Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (appIcon != null) {
+            Image(appIcon!!, contentDescription = "${item.displayName} app icon", modifier = Modifier.size(38.dp))
+        } else {
+            val icon = when {
+                item.mime == "application/vnd.android.package-archive" ||
+                    item.displayName.endsWith(".apk", true) || item.displayName.endsWith(".apks", true) -> Icons.Filled.Android
+                item.mime.startsWith("image/") -> Icons.Filled.PhotoLibrary
+                item.mime.startsWith("video/") -> Icons.Filled.VideoLibrary
+                item.mime.startsWith("audio/") -> Icons.Filled.MusicNote
+                else -> Icons.Filled.FolderOpen
+            }
+            Icon(icon, contentDescription = "${item.displayName} file type", modifier = Modifier.size(27.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+private fun loadTransferAppIcon(context: Context, item: TransferEntity): androidx.compose.ui.graphics.ImageBitmap? {
+    val source = item.localPath?.let(::File)?.takeIf { it.isFile && it.canRead() } ?: return null
+    val apk = if (source.extension.equals("apks", true)) {
+        runCatching {
+            ZipFile(source).use { zip ->
+                val entry = zip.getEntry("base.apk")
+                    ?: zip.entries().asSequence().firstOrNull { !it.isDirectory && it.name.endsWith(".apk", true) }
+                    ?: return null
+                val extracted = File(context.cacheDir, "transfer-icon-${item.id}.apk")
+                zip.getInputStream(entry).use { input -> extracted.outputStream().use(input::copyTo) }
+                extracted
+            }
+        }.getOrNull() ?: return null
+    } else if (source.extension.equals("apk", true)) source else return null
+
+    return try {
+        val archiveInfo = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0) ?: return null
+        val applicationInfo = archiveInfo.applicationInfo ?: return null
+        applicationInfo.sourceDir = apk.absolutePath
+        applicationInfo.publicSourceDir = apk.absolutePath
+        context.packageManager.getApplicationIcon(applicationInfo).toBitmap().asImageBitmap()
+    } catch (_: Exception) {
+        null
+    } finally {
+        if (apk != source) runCatching { apk.delete() }
+    }
+}
+
+@Composable
 private fun History(
     nav: NavHostController,
     vm: ShareViewModel,
@@ -1685,8 +1762,17 @@ private fun History(
                 if (index == 6) DismissibleNativeSlot(LocalConfiguration.current.screenWidthDp < 720 && !adFree && adsAllowed, AdUnits.HISTORY_NATIVE)
                 Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(item.displayName, style = MaterialTheme.typography.titleSmall)
-                        Text("${item.status} · ${MediaRepository.formatBytes(item.bytesDone)} / ${MediaRepository.formatBytes(item.bytes)}")
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TransferItemIcon(item)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.displayName, style = MaterialTheme.typography.titleSmall)
+                                Text("${item.status} · ${MediaRepository.formatBytes(item.bytesDone)} / ${MediaRepository.formatBytes(item.bytes)}", style = MaterialTheme.typography.bodySmall)
+                                if (item.status in setOf("SENDING", "RECEIVING")) {
+                                    val progress = if (item.bytes > 0L) (item.bytesDone.toFloat() / item.bytes.toFloat()).coerceIn(0f, 1f) else 0f
+                                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
                         Text("Device: ${if (item.peerName == "wifi-direct-peer") "Wi-Fi Direct device" else item.peerName}", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { vm.toggleFavorite(item) }) { Text(stringResource(R.string.favorites)) }
