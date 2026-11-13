@@ -164,6 +164,8 @@ class ShareViewModel @Inject constructor(
     val wifiPeerList = wifiDirect.peers
     private val pendingOutgoingQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferEntity>()
     private val pumpingQueue = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val sendingQueuedFiles = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val helloReplySent = java.util.concurrent.atomic.AtomicBoolean(false)
     private val maxConcurrentTransfers = 1
     private val activeResumableTransfers = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val incomingTransferMimes = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -273,6 +275,7 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun resetPairingState(expiresAt: Long) {
+        helloReplySent.set(false)
         pairingTimeoutJob?.cancel()
         pairingTimeoutJob = null
         incomingTransferMessage.value = ""
@@ -708,6 +711,7 @@ class ShareViewModel @Inject constructor(
         receiveExpiresAt.value = 0L
         pairingQr.value = ""
         sessionKey = SessionCrypto.newKey()
+        helloReplySent.set(false)
         secureWifiCipher.set(null)
         chatSessionReady.value = false
         sessionWasAuthenticated.set(false)
@@ -770,6 +774,9 @@ class ShareViewModel @Inject constructor(
         pairingTimeoutJob = null
         chatReadyEndpoints.value = setOf(wifiPeerId)
         connectedPeerIds.value = setOf(wifiPeerId)
+        // The first HELLO may have crossed the socket before the peer was listening.
+        // Reply once to make secure readiness converge on both devices without a ping-pong.
+        if (helloReplySent.compareAndSet(false, true)) sendChatHello(wifiPeerId)
         return true
     }
 
@@ -804,9 +811,12 @@ class ShareViewModel @Inject constructor(
 
     /** Copies picked content URIs into app-private cache before streaming them over Wi-Fi Direct. */
     fun sendQueuedFiles(endpointId: String) = viewModelScope.launch {
+        if (!sendingQueuedFiles.compareAndSet(false, true)) return@launch
+        try {
         autoSendPending.value = false
-        val queued = pendingUris.value
-        if (queued.isEmpty() && pendingLocalFiles.value.isEmpty()) return@launch
+        val queued = pendingUris.value.distinct()
+        val localFiles = pendingLocalFiles.value.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
+        if (queued.isEmpty() && localFiles.isEmpty()) return@launch
         val staging = withContext(Dispatchers.IO) {
             val prepared = mutableListOf<Pair<Uri, OutgoingShareFile>>()
             val failed = mutableListOf<Uri>()
@@ -831,12 +841,18 @@ class ShareViewModel @Inject constructor(
                 }
                 result.onSuccess { prepared += uri to it }.onFailure { failed += uri }
             }
-            Triple(prepared, failed, pendingLocalFiles.value.filter { it.isFile }.map { file ->
+            Triple(prepared, failed, localFiles.map { file ->
                 OutgoingShareFile(file, MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream", file.length(), file.name)
             })
         }
         val outgoing = staging.first.map { it.second } + staging.third
-        pendingUris.value = staging.second
+        // Remove only the snapshot we staged; items added while staging remain queued.
+        pendingUris.value = (pendingUris.value - queued.toSet()) + staging.second
+        val stagedLocalPaths = localFiles.map { it.absolutePath }.toSet()
+        pendingLocalFiles.value = pendingLocalFiles.value.filterNot { it.absolutePath in stagedLocalPaths }
+        if (staging.second.isNotEmpty()) {
+            incomingTransferMessage.value = "${staging.second.size} selected file(s) could not be read. The remaining files will continue."
+        }
         if (outgoing.isEmpty()) return@launch
         if (transferServiceActive.compareAndSet(false, true)) {
             transferHadSuccess.set(false)
@@ -861,8 +877,13 @@ class ShareViewModel @Inject constructor(
             pendingOutgoingQueue.add(row.copy(id = rowId))
         }
         pumpOutgoingQueue()
-        pendingLocalFiles.value = emptyList()
-        autoSendPending.value = false
+        autoSendPending.value = pendingUris.value.isNotEmpty() || pendingLocalFiles.value.isNotEmpty()
+        } finally {
+            sendingQueuedFiles.set(false)
+            if (autoSendPending.value) {
+                connectedPeerIds.value.firstOrNull()?.let { peer -> sendQueuedFiles(peer) }
+            }
+        }
     }
 
     fun sendQueuedFilesToAll() = viewModelScope.launch {
