@@ -206,7 +206,8 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
 
     val visibleMedia = media.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     LaunchedEffect(selectedMediaKeys.toList(), visibleMedia) {
-        vm?.replaceSelectedTransferItems(visibleMedia.filter { it.key in selectedMediaKeys }.map { it.uri }, emptyList())
+        val chosen = visibleMedia.filter { it.key in selectedMediaKeys }.map { it.uri }
+        if (chosen.isNotEmpty()) vm?.addSelectedTransferItems(chosen, emptyList())
     }
 
     LaunchedEffect(activePage, kind, controller) {
