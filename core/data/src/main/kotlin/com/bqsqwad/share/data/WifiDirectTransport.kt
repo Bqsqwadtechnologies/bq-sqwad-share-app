@@ -469,7 +469,7 @@ class WifiDirectTransport @Inject constructor(
             val config = WifiP2pConfig().apply { deviceAddress = target.hostMac; groupOwnerIntent = 0 }
             p2pConnected = awaitAction { p2pManager().connect(p2pChannel(), config, it) } == null
         }
-        if (p2pConnected && withTimeoutOrNull(12_000L) { linkReady.first { it } } != null) {
+        if (p2pConnected && withTimeoutOrNull(65_000L) { linkReady.first { it } } != null) {
             _joinStatus.value = ""
             return true
         }
