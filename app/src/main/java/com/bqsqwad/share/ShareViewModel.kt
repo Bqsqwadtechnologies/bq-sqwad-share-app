@@ -859,7 +859,7 @@ class ShareViewModel @Inject constructor(
         clearSelectedTransferItems()
     }
 
-    /** Copies picked content URIs into app-private cache before streaming them over Wi-Fi Direct. */
+    /** Stages picked content URIs in persistent app-private storage for resumable Wi-Fi Direct streaming. */
     fun sendQueuedFiles(endpointId: String): Job = viewModelScope.launch {
         if (!sendingQueuedFiles.compareAndSet(false, true)) return@launch
         try {
@@ -890,11 +890,20 @@ class ShareViewModel @Inject constructor(
                     }
                     val mime = resolver.getType(uri) ?: "application/octet-stream"
                     val outgoingDirectory = File(context.filesDir, "outgoing").apply { mkdirs() }
-                    val target = File(outgoingDirectory, "outgoing-${System.currentTimeMillis()}-${name.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
-                    resolver.openInputStream(uri)?.buffered(256 * 1024)?.use { input ->
-                        target.outputStream().buffered(256 * 1024).use { output -> input.copyTo(output, 256 * 1024) }
+                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val uniqueName = "outgoing-${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}-$safeName"
+                    val target = File(outgoingDirectory, uniqueName)
+                    val partial = File(outgoingDirectory, "$uniqueName.part")
+                    try {
+                        resolver.openInputStream(uri)?.buffered(256 * 1024)?.use { input ->
+                            partial.outputStream().buffered(256 * 1024).use { output -> input.copyTo(output, 256 * 1024) }
+                        } ?: error("Unable to read selected file")
+                        if (!partial.renameTo(target)) error("Could not finalize the staged file.")
+                    } catch (failure: Exception) {
+                        partial.delete()
+                        target.delete()
+                        throw failure
                     }
-                        ?: error("Unable to read selected file")
                     OutgoingShareFile(target, mime, size.takeIf { it > 0L } ?: target.length(), name)
                 }
                 result.onSuccess { prepared += uri to it }.onFailure { failed += uri }
