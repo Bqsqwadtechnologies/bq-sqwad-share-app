@@ -92,6 +92,9 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     var videoFullScreen by remember { mutableStateOf(false) }
     val selectedMediaKeys = remember { mutableStateListOf<String>() }
     LaunchedEffect(selectedMediaKeys.size) { onSelectionChanged(selectedMediaKeys.isNotEmpty()) }
+    LaunchedEffect(vm) {
+        vm?.selectedTransferUris?.collect { uris -> if (uris.isEmpty()) selectedMediaKeys.clear() }
+    }
     var media by remember { mutableStateOf<List<ShareMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(false) }
