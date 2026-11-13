@@ -929,7 +929,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                             Text("Not installed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             TextButton(onClick = {
                                                 val receivedFile = received.localPath?.let(::File)
-                                                if (receivedFile?.extension.equals("apks", true)) installReceivedAppBundle(context, receivedFile)
+                                                if (receivedFile != null && receivedFile.extension.equals("apks", true)) installReceivedAppBundle(context, receivedFile)
                                                 else openReceivedFile(context, received)
                                             }) { Text("Install") }
                                         }
