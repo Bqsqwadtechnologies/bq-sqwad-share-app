@@ -790,6 +790,10 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val incomingCount by vm.incomingTransferCount.collectAsState()
     val queuedHomeUris by vm.pendingUris.collectAsState()
     val queuedHomeFiles by vm.pendingLocalFiles.collectAsState()
+    val selectedTransferUris by vm.selectedTransferUris.collectAsState()
+    val selectedTransferFiles by vm.selectedTransferFiles.collectAsState()
+    val selectedTransferCount = selectedTransferUris.size + selectedTransferFiles.size
+    val selectedTransferBytes = selectedTransferFiles.sumOf { it.length().coerceAtLeast(0L) }
     val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE", "PAUSED") }
     val outgoingCount = activeOutgoing.size
     val activeIncoming = transferHistory.filter { it.direction.equals("RECEIVE", true) && it.status == "RECEIVING" }
@@ -1099,6 +1103,13 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
             }
             HomeConnectionDock(
                 remainingSendBytes = remainingSendBytes,
+                selectedCount = selectedTransferCount,
+                selectedBytes = selectedTransferBytes,
+                onSendSelected = {
+                    vm.sendSelectedTransferItems(autoSend = true)
+                    if (connectedPeers.isNotEmpty()) nav.navigate("home") { launchSingleTop = true }
+                    else nav.navigate("send") { launchSingleTop = true }
+                },
                 outgoingCount = outgoingCount,
                 incomingCount = incomingCount,
                 onSend = {
@@ -1113,7 +1124,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                 onIncoming = { nav.navigate("incoming") { launchSingleTop = true } },
                 connected = connectedPeers.isNotEmpty(),
                 onDisconnect = { vm.disconnectWifiDirect() },
-                visible = selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty(),
+                visible = selectedTransferCount > 0 || (selectedHomePages.isEmpty() && queuedHomeUris.isEmpty() && queuedHomeFiles.isEmpty()),
             )
         }
         // Home's native placement is appended after the installed-app grid so it never
@@ -1124,6 +1135,9 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
 @Composable
 private fun HomeConnectionDock(
     remainingSendBytes: Long,
+    selectedCount: Int,
+    selectedBytes: Long,
+    onSendSelected: () -> Unit,
     outgoingCount: Int,
     incomingCount: Int,
     onSend: () -> Unit,
@@ -1134,13 +1148,30 @@ private fun HomeConnectionDock(
     onDisconnect: () -> Unit,
     visible: Boolean = true,
 ) {
-    if (!visible && !connected) return
+    if (!visible && !connected && selectedCount == 0) return
     var actionsExpanded by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 0.dp, top = 4.dp).animateContentSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        if (selectedCount > 0) {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$selectedCount selected", style = MaterialTheme.typography.titleSmall)
+                        Text(MediaRepository.formatBytes(selectedBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(onClick = onSendSelected) {
+                        Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(if (connected) "SEND" else "CONNECT & SEND")
+                    }
+                    androidx.compose.material3.IconButton(onClick = onDisconnect.takeIf { connected } ?: {}) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear selection")
+                    }
+                }
+            }
+        }
         if (connected) {
             TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount, onOutgoing, onIncoming)
             // Once paired, remove the center logo and Receive control. Keep only Send.
