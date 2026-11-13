@@ -141,6 +141,7 @@ class ShareViewModel @Inject constructor(
     val pendingLocalFiles = MutableStateFlow<List<File>>(emptyList())
     val selectedTransferUris = MutableStateFlow<List<Uri>>(emptyList())
     val selectedTransferFiles = MutableStateFlow<List<File>>(emptyList())
+    val selectedTransferBytes = MutableStateFlow(0L)
     val autoSendPending = MutableStateFlow(false)
     val scannedReceiveCode = MutableStateFlow("")
     val scanCodeCheck = MutableStateFlow("")
@@ -821,13 +822,32 @@ class ShareViewModel @Inject constructor(
 
     /** One selection shared by the media library, file browser and Home send dock. */
     fun replaceSelectedTransferItems(uris: List<Uri>, files: List<File>) {
-        selectedTransferUris.value = uris.distinct()
-        selectedTransferFiles.value = files.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
+        val uniqueUris = uris.distinct()
+        val readableFiles = files.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
+        selectedTransferUris.value = uniqueUris
+        selectedTransferFiles.value = readableFiles
+        selectedTransferBytes.value = readableFiles.sumOf { it.length().coerceAtLeast(0L) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val uriBytes = uniqueUris.sumOf { uri ->
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index).coerceAtLeast(0L) else 0L
+                        } else 0L
+                    } ?: 0L
+                }.getOrDefault(0L)
+            }
+            if (selectedTransferUris.value == uniqueUris && selectedTransferFiles.value == readableFiles) {
+                selectedTransferBytes.value = uriBytes + readableFiles.sumOf { it.length().coerceAtLeast(0L) }
+            }
+        }
     }
 
     fun clearSelectedTransferItems() {
         selectedTransferUris.value = emptyList()
         selectedTransferFiles.value = emptyList()
+        selectedTransferBytes.value = 0L
     }
 
     fun sendSelectedTransferItems(autoSend: Boolean = true) {
