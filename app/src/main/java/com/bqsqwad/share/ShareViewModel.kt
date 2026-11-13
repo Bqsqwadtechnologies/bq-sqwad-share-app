@@ -1080,19 +1080,27 @@ class ShareViewModel @Inject constructor(
                     if (endpointId !in connectedPeerIds.value || !chatSessionReady.value || !wifiDirect.linkReady.value) {
                         throw IllegalStateException("Device disconnected.")
                     }
-                    val count = minOf(WIFI_DIRECT_CHUNK_SIZE.toLong(), source.length() - offset).toInt()
-                    val bytes = ByteArray(count)
-                    input.seek(offset)
-                    input.readFully(bytes)
-                    val ack = sendAndAwait(
-                        endpointId,
-                        TransferProtocol.frame(TransferProtocol.TYPE_CHUNK, TransferProtocol.resumableChunkBody(transferId, offset, bytes)),
-                        TransferProtocol.TYPE_ACK,
-                        transferId,
-                        offset + count,
-                    )
+                    // Keep several chunks in flight over the ordered TCP socket. The receiver
+                    // still ACKs every chunk, so this remains wire-compatible with older builds;
+                    // we wait only for the final offset in each 2 MiB window.
+                    val frames = ArrayList<ByteArray>()
+                    var windowEnd = offset
+                    var windowBytes = 0L
+                    while (windowEnd < source.length() && windowBytes < TRANSFER_ACK_WINDOW_BYTES) {
+                        val count = minOf(WIFI_DIRECT_CHUNK_SIZE.toLong(), source.length() - windowEnd).toInt()
+                        val chunk = ByteArray(count)
+                        input.seek(windowEnd)
+                        input.readFully(chunk)
+                        frames += TransferProtocol.frame(
+                            TransferProtocol.TYPE_CHUNK,
+                            TransferProtocol.resumableChunkBody(transferId, windowEnd, chunk),
+                        )
+                        windowEnd += count
+                        windowBytes += count
+                    }
+                    val ack = sendBatchAndAwait(endpointId, frames, transferId, windowEnd)
                     val nextOffset = TransferProtocol.parseTransferOffset(ack.body).nextOffset
-                    require(nextOffset == offset + count) { "Receiver acknowledged an unexpected byte offset." }
+                    require(nextOffset == windowEnd) { "Receiver acknowledged an unexpected byte offset." }
                     offset = nextOffset
                     acknowledgedBytes = offset
                     if (offset - lastPersistedOffset >= PROGRESS_PERSIST_INTERVAL_BYTES || offset == source.length()) {
@@ -1100,7 +1108,7 @@ class ShareViewModel @Inject constructor(
                         runCatching {
                             TransferService.update(
                                 context,
-                                "Sending ${row.displayName}",
+                                "Sending " + row.displayName,
                                 offset,
                                 source.length(),
                                 complete = false,
@@ -1143,11 +1151,23 @@ class ShareViewModel @Inject constructor(
         expectedType: Byte,
         transferId: String,
         expectedOffset: Long? = null,
+    ): TransferProtocol.ParsedFrame = sendBatchAndAwait(
+        endpointId, listOf(bytes), transferId, expectedOffset, expectedType,
+    )
+
+    /** Sends an ordered window before waiting for its final acknowledgement. */
+    private suspend fun sendBatchAndAwait(
+        endpointId: String,
+        frames: List<ByteArray>,
+        transferId: String,
+        expectedOffset: Long,
+        expectedType: Byte = TransferProtocol.TYPE_ACK,
     ): TransferProtocol.ParsedFrame = coroutineScope {
+        require(frames.isNotEmpty()) { "A transfer window must contain at least one frame." }
         val waiter = async(start = CoroutineStart.UNDISPATCHED) {
             awaitTransferControl(endpointId, expectedType, transferId, expectedOffset)
         }
-        sendWifiDirectBytes(bytes)
+        frames.forEach { frame -> sendWifiDirectBytes(frame) }
         waiter.await()
     }
 
@@ -1543,6 +1563,7 @@ class ShareViewModel @Inject constructor(
         private const val MAX_CHAT_HISTORY = 100
         private const val MIN_RECEIVE_FREE_BYTES = 128L * 1024L * 1024L
         private const val PROGRESS_PERSIST_INTERVAL_BYTES = 1024L * 1024L
+        private const val TRANSFER_ACK_WINDOW_BYTES = 2L * 1024L * 1024L
         private const val WIFI_DIRECT_CHUNK_SIZE = 900 * 1024
     }
 
