@@ -708,6 +708,9 @@ class ShareViewModel @Inject constructor(
     }
 
     private fun invalidateWifiSession(message: String) {
+        if (sessionWasAuthenticated.getAndSet(false)) {
+            markTransfersInterrupted(message)
+        }
         pairingTimeoutJob?.cancel()
         pairingTimeoutJob = null
         sessionCode = ""
@@ -1240,7 +1243,19 @@ class ShareViewModel @Inject constructor(
                         resumableReceiver.appendChunk(chunk.transferId, chunk.offset, chunk.data, chunk.sha256)
                     }
                     incomingTransferRows[chunk.transferId]?.let { rowId ->
-                        dao.findById(rowId)?.let { dao.update(it.copy(bytesDone = nextOffset, status = "RECEIVING")) }
+                        dao.findById(rowId)?.let { row ->
+                            dao.update(row.copy(bytesDone = nextOffset, status = "RECEIVING"))
+                            runCatching {
+                                TransferService.update(
+                                    context,
+                                    "Receiving ${row.displayName}",
+                                    nextOffset,
+                                    row.bytes,
+                                    complete = false,
+                                    keepAwake = true,
+                                )
+                            }
+                        }
                     }
                     sendWifiDirectBytesAsync(TransferProtocol.frame(
                         TransferProtocol.TYPE_ACK,
@@ -1345,7 +1360,10 @@ class ShareViewModel @Inject constructor(
             TransferProtocol.TYPE_PAUSE,
             TransferProtocol.transferIdBody(transferId),
         ))
+        incomingTransferMimes.remove(transferId)
+        incomingTransferCount.value = incomingTransferMimes.size
         dao.update(item.copy(status = "PAUSED"))
+        updateTransferServiceIfIdle()
     }
 
     fun resumeIncomingTransfer(item: TransferEntity) = viewModelScope.launch {
@@ -1417,6 +1435,7 @@ class ShareViewModel @Inject constructor(
             }
             active?.cancel()
             active?.join()
+            transferHadSuccess.set(false)
             dao.update(item.copy(status = "CANCELLED"))
             item.localPath?.let { path ->
                 val file = File(path)
