@@ -2238,7 +2238,7 @@ private fun Settings(nav: NavHostController, vm: ShareViewModel, ads: AdManager,
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Ads and rewards", style = MaterialTheme.typography.titleMedium)
-                    Text("Watch five rewarded videos to unlock 24 hours without ads (${s.adFreeRewardCount}/5).")
+                    Text("Watch one rewarded video to unlock 24 hours without ads.")
                     Button(onClick = {
                         ads.showAdFreeRewarded(
                             activity,
