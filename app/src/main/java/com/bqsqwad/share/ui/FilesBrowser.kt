@@ -103,7 +103,9 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     val selectedFiles = remember { mutableStateMapOf<String, List<File>>() }
     LaunchedEffect(selected.size) { onSelectionChanged(selected.isNotEmpty()) }
     LaunchedEffect(selected.toMap(), selectedUris.toMap(), selectedFiles.toMap()) {
-        vm.replaceSelectedTransferItems(selectedUris.values.toList(), selectedFiles.values.flatten())
+        val uris = selectedUris.values.toList()
+        val files = selectedFiles.values.flatten()
+        if (uris.isNotEmpty() || files.isNotEmpty()) vm.addSelectedTransferItems(uris, files)
     }
     LaunchedEffect(vm) {
         launch {
