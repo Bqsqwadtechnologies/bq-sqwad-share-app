@@ -842,7 +842,16 @@ class ShareViewModel @Inject constructor(
                 result.onSuccess { prepared += uri to it }.onFailure { failed += uri }
             }
             Triple(prepared, failed, localFiles.map { file ->
-                OutgoingShareFile(file, MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream", file.length(), file.name)
+                val isAppBundle = file.extension.equals("apks", ignoreCase = true)
+                val packageName = if (isAppBundle) file.name.removePrefix("outgoing-").removeSuffix(".apks") else ""
+                val appLabel = if (isAppBundle) runCatching {
+                    val appInfo = context.packageManager.getApplicationInfo(packageName, 0)
+                    context.packageManager.getApplicationLabel(appInfo).toString()
+                }.getOrNull() else null
+                val displayName = if (isAppBundle) "${appLabel ?: packageName}.apks" else file.name
+                val mime = if (isAppBundle) "application/vnd.android.package-archive"
+                    else MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+                OutgoingShareFile(file, mime, file.length(), displayName)
             })
         }
         val outgoing = staging.first.map { it.second } + staging.third
@@ -1461,7 +1470,7 @@ class ShareViewModel @Inject constructor(
         private const val MAX_CHAT_HISTORY = 100
         private const val MIN_RECEIVE_FREE_BYTES = 128L * 1024L * 1024L
         private const val PROGRESS_PERSIST_INTERVAL_BYTES = 1024L * 1024L
-        private const val WIFI_DIRECT_CHUNK_SIZE = 256 * 1024
+        private const val WIFI_DIRECT_CHUNK_SIZE = 900 * 1024
     }
 
 
