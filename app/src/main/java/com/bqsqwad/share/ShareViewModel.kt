@@ -139,6 +139,8 @@ class ShareViewModel @Inject constructor(
     val incomingTransferCount = MutableStateFlow(0)
     val pendingUris = MutableStateFlow<List<Uri>>(emptyList())
     val pendingLocalFiles = MutableStateFlow<List<File>>(emptyList())
+    val selectedTransferUris = MutableStateFlow<List<Uri>>(emptyList())
+    val selectedTransferFiles = MutableStateFlow<List<File>>(emptyList())
     val autoSendPending = MutableStateFlow(false)
     val scannedReceiveCode = MutableStateFlow("")
     val scanCodeCheck = MutableStateFlow("")
@@ -816,6 +818,26 @@ class ShareViewModel @Inject constructor(
     }
 
     fun clearQueuedFiles() { pendingUris.value = emptyList(); pendingLocalFiles.value = emptyList(); autoSendPending.value = false }
+
+    /** One selection shared by the media library, file browser and Home send dock. */
+    fun replaceSelectedTransferItems(uris: List<Uri>, files: List<File>) {
+        selectedTransferUris.value = uris.distinct()
+        selectedTransferFiles.value = files.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
+    }
+
+    fun clearSelectedTransferItems() {
+        selectedTransferUris.value = emptyList()
+        selectedTransferFiles.value = emptyList()
+    }
+
+    fun sendSelectedTransferItems(autoSend: Boolean = true) {
+        val uris = selectedTransferUris.value
+        val files = selectedTransferFiles.value
+        if (uris.isEmpty() && files.isEmpty()) return
+        queueFiles(uris, autoSend)
+        queueLocalFiles(files, autoSend)
+        clearSelectedTransferItems()
+    }
 
     /** Copies picked content URIs into app-private cache before streaming them over Wi-Fi Direct. */
     fun sendQueuedFiles(endpointId: String): Job = viewModelScope.launch {
