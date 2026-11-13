@@ -400,7 +400,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         "home" -> AdUnits.HOME_BANNER
                         "history" -> AdUnits.HISTORY_BANNER
                         "more" -> AdUnits.MORE_BANNER
-                        "storage-intelligence" -> AdUnits.STORAGE_BANNER
+                        "storage-intelligence", "cleaner" -> AdUnits.STORAGE_BANNER
                         else -> null
                     }
                     val sideAdEnabled = wideLayout && !adFree && adsAllowed &&
@@ -912,12 +912,8 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                     .filter { it.localPath?.let { path -> File(path).let { file -> file.isFile && file.canRead() && file.extension.lowercase() in setOf("apk", "apks") } } == true }
                                     .distinctBy { it.localPath }
                                     .filter { received ->
-                                        val pkg = if (received.displayName.endsWith(".apks", ignoreCase = true)) {
-                                            received.displayName.removePrefix("outgoing-").removeSuffix(".apks")
-                                        } else {
-                                            received.localPath?.let { path ->
-                                                runCatching { context.packageManager.getPackageArchiveInfo(path, 0)?.packageName }.getOrNull()
-                                            }
+                                        val pkg = received.localPath?.let { path ->
+                                            readTransferPackageName(context, File(path))
                                         }
                                         pkg.isNullOrBlank() || installedApps.none { it.packageName == pkg }
                                     }
@@ -1685,6 +1681,29 @@ private fun TransferItemIcon(item: TransferEntity) {
             }
             Icon(icon, contentDescription = "${item.displayName} file type", modifier = Modifier.size(27.dp), tint = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+private fun readTransferPackageName(context: Context, source: File): String? {
+    if (!source.isFile || !source.canRead()) return null
+    val apk = if (source.extension.equals("apks", true)) {
+        runCatching {
+            ZipFile(source).use { zip ->
+                val entry = zip.getEntry("base.apk")
+                    ?: zip.entries().asSequence().firstOrNull { !it.isDirectory && it.name.endsWith(".apk", true) }
+                    ?: return null
+                val extracted = File(context.cacheDir, "transfer-package-${source.name.hashCode()}.apk")
+                zip.getInputStream(entry).use { input -> extracted.outputStream().use(input::copyTo) }
+                extracted
+            }
+        }.getOrNull() ?: return null
+    } else source
+    return try {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
+    } catch (_: Exception) {
+        null
+    } finally {
+        if (apk != source) runCatching { apk.delete() }
     }
 }
 
