@@ -229,6 +229,7 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             val backStackEntry by nav.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
             val connectedPeerIds by vm.connectedPeerIds.collectAsState()
+            val securePairingReady by vm.chatSessionReady.collectAsState()
             val queuedUris by vm.pendingUris.collectAsState()
             val queuedLocalFiles by vm.pendingLocalFiles.collectAsState()
             val autoSendPending by vm.autoSendPending.collectAsState()
@@ -236,6 +237,19 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                 val peer = connectedPeerIds.firstOrNull()
                 if (autoSendPending && peer != null && (queuedUris.isNotEmpty() || queuedLocalFiles.isNotEmpty())) {
                     vm.sendQueuedFiles(peer)
+                }
+            }
+            // Pairing completion is shared by both roles. Keep this navigation at the
+            // app root so the receiver is redirected too, even after the QR route pops.
+            LaunchedEffect(securePairingReady, currentRoute) {
+                if (securePairingReady && currentRoute in setOf("send", "receive")) {
+                    delay(350L)
+                    if (vm.chatSessionReady.value && nav.currentDestination?.route in setOf("send", "receive")) {
+                        nav.navigate("home") {
+                            popUpTo("home") { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
                 }
             }
             val hasActiveTransfers = incomingTransfers > 0 || adHistory.any {
@@ -830,11 +844,12 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                         if (apkFiles.isEmpty()) {
                                             Toast.makeText(context, "The selected apps do not have readable APK files.", Toast.LENGTH_LONG).show()
                                         } else {
-                                            vm.queueLocalFiles(apkFiles, autoSend = false)
-                                            val connectedPeer = connectedPeers.firstOrNull()
-                                            if (connectedPeer != null) {
-                                                vm.sendQueuedFiles(connectedPeer)
-                                            } else {
+                                            // One app can contain a base APK plus required split APKs.
+                                            // Queue the complete install set once and let the single root
+                                            // dispatcher send it after secure pairing is ready.
+                                            vm.queueLocalFiles(apkFiles, autoSend = true)
+                                            selectedApps = emptySet()
+                                            if (connectedPeers.isEmpty()) {
                                                 nav.navigate("send") { launchSingleTop = true }
                                             }
                                         }
@@ -1039,65 +1054,83 @@ private fun HomeConnectionDock(
     ) {
         if (connected) {
             TransferPulseStatus(remainingSendBytes, outgoingCount, incomingCount, onOutgoing, onIncoming)
-        }
-        if (visible) Row(
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (actionsExpanded) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box(
-                        Modifier.size(48.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                            .clickable {
-                                actionsExpanded = false
-                                onSend()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowUp,
-                            contentDescription = "Send — connect to another phone",
-                            modifier = Modifier.size(32.dp),
-                            tint = androidx.compose.ui.graphics.Color.White,
-                        )
-                    }
-                    Text("Send", style = MaterialTheme.typography.labelMedium)
+            // Once paired, remove the center logo and Receive control. Keep only Send.
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(
+                    Modifier.size(48.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .clickable(onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        contentDescription = "Send files to connected phone",
+                        modifier = Modifier.size(32.dp),
+                        tint = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
+                Text("Send", style = MaterialTheme.typography.labelMedium)
             }
-            Box(
-                Modifier.size(58.dp).clickable { actionsExpanded = !actionsExpanded },
-                contentAlignment = Alignment.Center,
+        } else if (visible) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrandLogo(Modifier.size(54.dp), stringResource(R.string.app_name))
-            }
-            if (actionsExpanded) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box(
-                        Modifier.size(48.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                            .clickable {
-                                actionsExpanded = false
-                                onReceive()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "Receive — connect to another phone",
-                            modifier = Modifier.size(32.dp),
-                            tint = androidx.compose.ui.graphics.Color.White,
-                        )
+                if (actionsExpanded) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Box(
+                            Modifier.size(48.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                .clickable {
+                                    actionsExpanded = false
+                                    onSend()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowUp,
+                                contentDescription = "Send — connect to another phone",
+                                modifier = Modifier.size(32.dp),
+                                tint = androidx.compose.ui.graphics.Color.White,
+                            )
+                        }
+                        Text("Send", style = MaterialTheme.typography.labelMedium)
                     }
-                    Text("Receive", style = MaterialTheme.typography.labelMedium)
+                }
+                Box(
+                    Modifier.size(58.dp).clickable { actionsExpanded = !actionsExpanded },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BrandLogo(Modifier.size(54.dp), stringResource(R.string.app_name))
+                }
+                if (actionsExpanded) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Box(
+                            Modifier.size(48.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                .clickable {
+                                    actionsExpanded = false
+                                    onReceive()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Receive — connect to another phone",
+                                modifier = Modifier.size(32.dp),
+                                tint = androidx.compose.ui.graphics.Color.White,
+                            )
+                        }
+                        Text("Receive", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
+            Text(
+                if (actionsExpanded) "Tap the logo to close" else "Tap the logo to connect devices",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        if (visible) Text(
-            if (actionsExpanded) "Tap the logo to close" else "Tap the logo to connect devices",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -1327,23 +1360,6 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             delay(1000L)
         }
     }
-    LaunchedEffect(secureReady, autoSendOnConnect, activeRoute) {
-        // Wait until Navigation Compose has settled on the send/receive screen.
-        // Including activeRoute as a key retries this when secure pairing completes
-        // during the scanner's popBackStack transition.
-        if (secureReady && activeRoute in setOf("send", "receive")) {
-            delay(900L)
-            if (vm.chatSessionReady.value &&
-                nav.currentDestination?.route in setOf("send", "receive")
-            ) {
-                // Both phones return to Home with the authenticated Wi-Fi session intact.
-                nav.navigate("home") {
-                    popUpTo("home") { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
-        }
-    }
     DisposableEffect(nav) {
         onDispose {
             val route = nav.currentBackStackEntry?.destination?.route
@@ -1515,14 +1531,6 @@ private fun Picker(nav: NavHostController, vm: ShareViewModel, ads: AdManager, a
     val autoSend by vm.autoSendPending.collectAsState()
     val connected by vm.connectedPeerIds.collectAsState()
     var confirmGroupSend by remember { mutableStateOf(false) }
-    LaunchedEffect(connected, queued, queuedLocal, autoSend) {
-        val endpointId = connected.firstOrNull()
-        if (autoSend && endpointId != null && (queued.isNotEmpty() || queuedLocal.isNotEmpty())) {
-            vm.sendQueuedFiles(endpointId)
-            
-            nav.popBackStack()
-        }
-    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         picked.value = uris
     }
