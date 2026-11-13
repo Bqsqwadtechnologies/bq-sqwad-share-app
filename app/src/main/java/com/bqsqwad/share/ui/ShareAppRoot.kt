@@ -1689,10 +1689,11 @@ private fun loadTransferAppIcon(context: Context, item: TransferEntity): android
             ZipFile(source).use { zip ->
                 val entry = zip.getEntry("base.apk")
                     ?: zip.entries().asSequence().firstOrNull { !it.isDirectory && it.name.endsWith(".apk", true) }
-                    ?: return null
-                val extracted = File(context.cacheDir, "transfer-icon-${item.id}.apk")
-                zip.getInputStream(entry).use { input -> extracted.outputStream().use(input::copyTo) }
-                extracted
+                if (entry == null) null else {
+                    val extracted = File(context.cacheDir, "transfer-icon-${item.id}.apk")
+                    zip.getInputStream(entry).use { input -> extracted.outputStream().use(input::copyTo) }
+                    extracted
+                }
             }
         }.getOrNull() ?: return null
     } else if (source.extension.equals("apk", true)) source else return null
