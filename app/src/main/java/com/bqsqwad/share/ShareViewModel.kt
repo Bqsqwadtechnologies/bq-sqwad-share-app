@@ -877,7 +877,12 @@ class ShareViewModel @Inject constructor(
             pendingOutgoingQueue.add(row.copy(id = rowId))
         }
         pumpOutgoingQueue()
-        autoSendPending.value = pendingUris.value.isNotEmpty() || pendingLocalFiles.value.isNotEmpty()
+        // Retry only items newly queued while this batch was staging. Failed source
+        // URIs stay visible for a manual retry instead of creating an endless retry loop.
+        val failedUris = staging.second.toSet()
+        autoSendPending.value =
+            pendingUris.value.any { it !in failedUris } ||
+            pendingLocalFiles.value.any { it.isFile && it.canRead() }
         } finally {
             sendingQueuedFiles.set(false)
             if (autoSendPending.value) {
