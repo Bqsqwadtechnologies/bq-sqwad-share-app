@@ -889,7 +889,8 @@ class ShareViewModel @Inject constructor(
                         }
                     }
                     val mime = resolver.getType(uri) ?: "application/octet-stream"
-                    val target = File(context.cacheDir, "outgoing-${System.currentTimeMillis()}-${name.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
+                    val outgoingDirectory = File(context.filesDir, "outgoing").apply { mkdirs() }
+                    val target = File(outgoingDirectory, "outgoing-${System.currentTimeMillis()}-${name.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
                     resolver.openInputStream(uri)?.buffered(256 * 1024)?.use { input ->
                         target.outputStream().buffered(256 * 1024).use { output -> input.copyTo(output, 256 * 1024) }
                     }
