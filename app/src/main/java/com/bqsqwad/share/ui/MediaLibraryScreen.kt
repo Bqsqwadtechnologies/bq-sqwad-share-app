@@ -92,6 +92,9 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     var videoFullScreen by remember { mutableStateOf(false) }
     val selectedMediaKeys = remember { mutableStateListOf<String>() }
     LaunchedEffect(selectedMediaKeys.size) { onSelectionChanged(selectedMediaKeys.isNotEmpty()) }
+    LaunchedEffect(selectedMediaKeys.toList(), visibleMedia) {
+        vm?.replaceSelectedTransferItems(visibleMedia.filter { it.key in selectedMediaKeys }.map { it.uri }, emptyList())
+    }
     var media by remember { mutableStateOf<List<ShareMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(false) }
@@ -428,7 +431,8 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                     IconButton(onClick = {
                         val chosen = visibleMedia.filter { it.key in selectedMediaKeys }
                         if (chosen.isNotEmpty() && vm != null && nav != null) {
-                            vm.queueFiles(chosen.map { it.uri }, autoSend = true)
+                            vm.replaceSelectedTransferItems(chosen.map { it.uri }, emptyList())
+                            vm.sendSelectedTransferItems(autoSend = true)
                             nav.navigate("send")
                         }
                     }, enabled = vm != null && nav != null) { androidx.compose.material3.Icon(Icons.Filled.Send, contentDescription = "Send") }
@@ -451,7 +455,7 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
                             }
                         }
                     }) { androidx.compose.material3.Icon(Icons.Filled.Delete, contentDescription = "Delete selected media") }
-                    IconButton(onClick = { selectedMediaKeys.clear() }) { androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
+                    IconButton(onClick = { selectedMediaKeys.clear(); vm?.clearSelectedTransferItems() }) { androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Cancel selection") }
                 }
                 IconButton(onClick = {
                     if (selectedMediaKeys.size == visibleMedia.size) selectedMediaKeys.clear()
