@@ -820,6 +820,11 @@ class ShareViewModel @Inject constructor(
     fun sendQueuedFiles(endpointId: String): Job = viewModelScope.launch {
         if (!sendingQueuedFiles.compareAndSet(false, true)) return@launch
         try {
+        if (endpointId !in connectedPeerIds.value || !chatSessionReady.value || !wifiDirect.linkReady.value) {
+            autoSendPending.value = false
+            incomingTransferMessage.value = "The secure connection is not ready. Reconnect before sending."
+            return@launch
+        }
         autoSendPending.value = false
         val queued = pendingUris.value.distinct()
         val localFiles = pendingLocalFiles.value.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
@@ -860,6 +865,16 @@ class ShareViewModel @Inject constructor(
                     else MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
                 OutgoingShareFile(file, mime, file.length(), displayName)
             })
+        }
+        val linkStillReady = endpointId in connectedPeerIds.value &&
+            chatSessionReady.value && wifiDirect.linkReady.value
+        if (!linkStillReady) {
+            withContext(Dispatchers.IO) { staging.first.forEach { it.second.file.delete() } }
+            pendingUris.value = (pendingUris.value + queued).distinct()
+            pendingLocalFiles.value = (pendingLocalFiles.value + localFiles).distinctBy { it.absolutePath }
+            autoSendPending.value = false
+            incomingTransferMessage.value = "The connection ended before sending began. Your selected files are still queued; reconnect and send again."
+            return@launch
         }
         val outgoing = staging.first.map { it.second } + staging.third
         // Remove only the snapshot we staged; items added while staging remain queued.
@@ -953,7 +968,9 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 while (activeResumableTransfers.size < maxConcurrentTransfers) {
-                    val connectedNow = connectedPeerIds.value
+                    val connectedNow = if (chatSessionReady.value && wifiDirect.linkReady.value) {
+                        connectedPeerIds.value
+                    } else emptySet()
                     val next = pendingOutgoingQueue.firstOrNull { it.peerName in connectedNow } ?: break
                     if (!pendingOutgoingQueue.remove(next)) continue
                     val source = next.localPath?.let(::File)
@@ -1060,7 +1077,9 @@ class ShareViewModel @Inject constructor(
             var lastPersistedOffset = offset
             RandomAccessFile(source, "r").use { input ->
                 while (offset < source.length()) {
-                    if (endpointId !in connectedPeerIds.value) throw IllegalStateException("Device disconnected.")
+                    if (endpointId !in connectedPeerIds.value || !chatSessionReady.value || !wifiDirect.linkReady.value) {
+                        throw IllegalStateException("Device disconnected.")
+                    }
                     val count = minOf(WIFI_DIRECT_CHUNK_SIZE.toLong(), source.length() - offset).toInt()
                     val bytes = ByteArray(count)
                     input.seek(offset)
@@ -1450,7 +1469,7 @@ class ShareViewModel @Inject constructor(
 
     fun retryTransfer(item: TransferEntity, endpointId: String) = viewModelScope.launch {
         if (!item.direction.equals("SEND", ignoreCase = true)) return@launch
-        if (endpointId !in connectedPeerIds.value) {
+        if (endpointId !in connectedPeerIds.value || !chatSessionReady.value || !wifiDirect.linkReady.value) {
             dao.update(item.copy(status = "WAITING_FOR_DEVICE"))
             return@launch
         }
