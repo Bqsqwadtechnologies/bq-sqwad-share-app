@@ -105,6 +105,22 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     LaunchedEffect(selected.toMap(), selectedUris.toMap(), selectedFiles.toMap()) {
         vm.replaceSelectedTransferItems(selectedUris.values.toList(), selectedFiles.values.flatten())
     }
+    LaunchedEffect(vm) {
+        vm.selectedTransferUris.collect { uris ->
+            if (uris.isEmpty() && vm.selectedTransferFiles.value.isEmpty()) {
+                selected.clear()
+                selectedUris.clear()
+                selectedFiles.clear()
+            }
+        }
+        vm.selectedTransferFiles.collect { files ->
+            if (files.isEmpty() && vm.selectedTransferUris.value.isEmpty()) {
+                selected.clear()
+                selectedUris.clear()
+                selectedFiles.clear()
+            }
+        }
+    }
     var shareDialog by remember { mutableStateOf(false) }
     var deleteReceivedItem by remember { mutableStateOf<TransferEntity?>(null) }
     var previewItem by remember { mutableStateOf<ShareMediaItem?>(null) }
