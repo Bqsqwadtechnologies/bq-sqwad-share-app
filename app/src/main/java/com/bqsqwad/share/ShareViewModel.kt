@@ -894,8 +894,9 @@ class ShareViewModel @Inject constructor(
             pendingLocalFiles.value.any { it.isFile && it.canRead() }
         } finally {
             sendingQueuedFiles.set(false)
-            if (autoSendPending.value) {
-                connectedPeerIds.value.firstOrNull()?.let { peer -> sendQueuedFiles(peer) }
+            val retryPeer: String? = if (autoSendPending.value) connectedPeerIds.value.firstOrNull() else null
+            if (retryPeer != null) {
+                sendQueuedFiles(retryPeer)
             }
         }
     }
