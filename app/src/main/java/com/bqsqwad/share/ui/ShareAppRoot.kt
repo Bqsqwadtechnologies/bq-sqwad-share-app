@@ -1373,7 +1373,7 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                         topLeft = bodyTop,
                         size = bodySize,
                         cornerRadius = CornerRadius(13f * u, 13f * u),
-                        style = Stroke(width = 3f),
+                        style = Stroke(width = 3f * u),
                     )
                     drawRoundRect(
                         color = outline,
@@ -1383,7 +1383,7 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                     )
 
                     val faceY = top + 42f * u
-                    val eyeShift = if (connected) 0f else 0f
+                    val eyeShift = 0f
                     drawCircle(ink, radius = 2.8f * u, center = Offset(centerX - 9f * u, faceY + eyeShift))
                     drawCircle(ink, radius = 2.8f * u, center = Offset(centerX + 9f * u, faceY + eyeShift))
                     drawLine(
@@ -1401,12 +1401,12 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                     val elbow = if (joinProgress > 0f) {
                         Offset(innerEdge + sign * (17f * u + 10f * u * joinProgress), shoulderY + 3f * u - shake)
                     } else {
-                        Offset(innerEdge + sign * 8f, shoulderY + 19f * u + walkOffset)
+                        Offset(innerEdge + sign * 8f * u, shoulderY + 19f * u + walkOffset)
                     }
                     val hand = if (joinProgress > 0f) {
                         Offset(
-                            if (isLeft) midX - 1.5f else midX + 1.5f,
-                            shoulderY + 4f - shake,
+                            if (isLeft) midX - 1.5f * u else midX + 1.5f * u,
+                            shoulderY + 4f * u - shake,
                         )
                     } else {
                         Offset(innerEdge + sign * 9f, shoulderY + 27f * u + walkOffset)
@@ -1419,7 +1419,7 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                     val legSwing = if (connected || failed) 0f else walkOffset
                     drawLine(
                         primary,
-                        Offset(centerX - 13f * u, legY - 1f),
+                        Offset(centerX - 13f * u, legY - 1f * u),
                         Offset(centerX - 17f * u - legSwing, legY + 19f * u),
                         strokeWidth = 5f * u,
                         cap = StrokeCap.Round,
