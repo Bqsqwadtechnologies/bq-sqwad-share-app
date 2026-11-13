@@ -254,11 +254,16 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             }
             // Pairing completion is shared by both roles. Keep this navigation at the
             // app root so the receiver is redirected too, even after the QR route pops.
-            LaunchedEffect(securePairingReady, currentRoute) {
-                if (securePairingReady && currentRoute in setOf("send", "receive")) {
-                    // Keep the connected handshake animation visible on both phones before Home opens.
-                    delay(1_000L)
-                    if (vm.chatSessionReady.value && nav.currentDestination?.route in setOf("send", "receive")) {
+            val pairingRoutes = setOf("send", "receive", "scan", "bluetooth", "device-hub")
+            LaunchedEffect(securePairingReady, connectedPeerIds, currentRoute) {
+                if (securePairingReady && connectedPeerIds.isNotEmpty() && currentRoute in pairingRoutes) {
+                    // Keep the connected handshake visible before returning from any pairing entry point.
+                    delay(600L)
+                    val routeAfterHandshake = nav.currentDestination?.route
+                    if (vm.chatSessionReady.value &&
+                        vm.connectedPeerIds.value.isNotEmpty() &&
+                        routeAfterHandshake in pairingRoutes
+                    ) {
                         nav.navigate("home") {
                             popUpTo("home") { inclusive = false }
                             launchSingleTop = true
