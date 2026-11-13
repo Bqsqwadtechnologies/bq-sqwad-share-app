@@ -212,6 +212,9 @@ class ShareViewModel @Inject constructor(
                         connectedPeerIds.value = emptySet()
                         chatReadyEndpoints.value = emptySet()
                         chatSessionReady.value = false
+                        if (sessionWasAuthenticated.getAndSet(false)) {
+                            markTransfersInterrupted("Connection lost. Incomplete transfers are saved; reconnect to resume.")
+                        }
                         val group = wifiDirect.groupInfo.value?.takeIf { it.groupFormed }
                         secureWifiCipher.set(group?.let { SecureSessionCipher(sessionKey, it.isGroupOwner) })
                     } else if (receiveExpiresAt.value > System.currentTimeMillis()) {
@@ -436,6 +439,7 @@ class ShareViewModel @Inject constructor(
     }
 
     fun stopReceiveSession() {
+        markTransfersInterrupted("Disconnected. Incomplete transfers are saved for retry.")
         hostJob?.cancel()
         joinJob?.cancel()
         hostBusy.value = false
@@ -972,6 +976,34 @@ class ShareViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Stop reporting work as active when the peer link disappears. Preserve resumable
+     * partial files and transfer rows so the user can reconnect and retry safely.
+     */
+    private fun markTransfersInterrupted(message: String) {
+        incomingTransferMessage.value = message
+        val jobs = activeResumableTransfers.entries.toList()
+        activeResumableTransfers.clear()
+        pendingOutgoingQueue.clear()
+        incomingTransferMimes.clear()
+        incomingTransferCount.value = 0
+        transferHadSuccess.set(false)
+        viewModelScope.launch {
+            jobs.forEach { (_, job) -> job.cancel() }
+            jobs.forEach { (_, job) -> job.join() }
+            val rows = dao.observeAll().first()
+            rows.forEach { item ->
+                when {
+                    item.direction.equals("SEND", true) && item.status in setOf("SENDING", "QUEUED") ->
+                        dao.update(item.copy(status = "WAITING_FOR_DEVICE"))
+                    item.direction.equals("RECEIVE", true) && item.status == "RECEIVING" ->
+                        dao.update(item.copy(status = "PAUSED"))
+                }
+            }
+            updateTransferServiceIfIdle()
+        }
+    }
+
     private fun updateTransferServiceIfIdle() {
         val noTransferWork = activeResumableTransfers.isEmpty() &&
             pendingOutgoingQueue.isEmpty() &&
@@ -1002,6 +1034,16 @@ class ShareViewModel @Inject constructor(
             val transferId = "bq" + senderId + "_" + row.id
             val offer = TransferProtocol.ResumableOffer(transferId, row.displayName, row.mime, source.length(), digest)
             dao.update(row.copy(status = "SENDING", bytesDone = row.bytesDone.coerceAtMost(source.length())))
+            runCatching {
+                TransferService.update(
+                    context,
+                    "Sending ${row.displayName}",
+                    acknowledgedBytes,
+                    source.length(),
+                    complete = false,
+                    keepAwake = true,
+                )
+            }
             val accepted = sendAndAwait(
                 endpointId,
                 TransferProtocol.frame(TransferProtocol.TYPE_OFFER, TransferProtocol.resumableOfferBody(offer)),
@@ -1363,8 +1405,8 @@ class ShareViewModel @Inject constructor(
 
     fun cancelTransfer(item: TransferEntity) = viewModelScope.launch {
         val active = activeResumableTransfers.remove(item.id)
-        if (active != null) {
-            active.cancel()
+        val wasQueued = pendingOutgoingQueue.removeIf { it.id == item.id }
+        if (active != null || wasQueued || item.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE", "PAUSED")) {
             if (item.peerName in connectedPeerIds.value) {
                 val senderId = store.stableDeviceId().replace("-", "").take(32)
                 val transferId = "bq" + senderId + "_" + item.id
@@ -1373,20 +1415,12 @@ class ShareViewModel @Inject constructor(
                     TransferProtocol.transferIdBody(transferId),
                 ))
             }
-            dao.update(item.copy(status = "CANCELLED"))
-        } else if (pendingOutgoingQueue.removeIf { it.id == item.id }) {
-            if (item.peerName in connectedPeerIds.value) {
-                val senderId = store.stableDeviceId().replace("-", "").take(32)
-                val transferId = "bq" + senderId + "_" + item.id
-                sendWifiDirectBytesAsync(TransferProtocol.frame(
-                    TransferProtocol.TYPE_CANCEL,
-                    TransferProtocol.transferIdBody(transferId),
-                ))
-            }
+            active?.cancel()
+            active?.join()
             dao.update(item.copy(status = "CANCELLED"))
             item.localPath?.let { path ->
                 val file = File(path)
-                if (file.name.startsWith("outgoing-")) runCatching { file.delete() }
+                if (file.name.startsWith("outgoing-")) withContext(Dispatchers.IO) { file.delete() }
             }
         }
         pumpOutgoingQueue()
