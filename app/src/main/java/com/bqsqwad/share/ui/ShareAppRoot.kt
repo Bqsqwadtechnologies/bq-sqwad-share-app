@@ -255,9 +255,10 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             // Pairing completion is shared by both roles. Keep this navigation at the
             // app root so the receiver is redirected too, even after the QR route pops.
             LaunchedEffect(securePairingReady, currentRoute) {
-                if (securePairingReady && currentRoute in setOf("send", "receive", "scan")) {
-                    delay(250L)
-                    if (vm.chatSessionReady.value && nav.currentDestination?.route in setOf("send", "receive", "scan")) {
+                if (securePairingReady && currentRoute in setOf("send", "receive")) {
+                    // Keep the connected handshake animation visible on both phones before Home opens.
+                    delay(1_000L)
+                    if (vm.chatSessionReady.value && nav.currentDestination?.route in setOf("send", "receive")) {
                         nav.navigate("home") {
                             popUpTo("home") { inclusive = false }
                             launchSingleTop = true
@@ -433,23 +434,44 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                         composable("send") { ConnectPanel(nav, vm, "Send files", autoSendOnConnect = true) }
                         composable("scan") {
                             var joined by remember { mutableStateOf(false) }
+                            val secureReady by vm.chatSessionReady.collectAsState()
+                            val joinBusy by vm.joinBusy.collectAsState()
+                            val joinStatus by vm.joinStatus.collectAsState()
+                            val pairingMessage by vm.incomingTransferMessage.collectAsState()
+                            val wifiError by vm.wifiDirect.error.collectAsState()
+                            val failed = joined && !joinBusy && !secureReady &&
+                                (pairingMessage.isNotBlank() || !wifiError.isNullOrBlank())
                             if (joined) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
+                                Column(
+                                    Modifier.fillMaxSize().padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    PairingAnimation(connected = secureReady, failed = failed)
+                                    if (!secureReady && !failed) {
+                                        Text(joinStatus.ifBlank { "Connecting to the other phone…" })
+                                    }
+                                    if (failed) {
+                                        Text(
+                                            pairingMessage.ifBlank { wifiError ?: "Could not establish the secure connection." },
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        Button(
+                                            onClick = {
+                                                vm.stopReceiveSession()
+                                                joined = false
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("Scan again") }
+                                    }
                                 }
-                                LaunchedEffect(Unit) {
-                                    delay(200L)
-                                    if (vm.chatSessionReady.value) {
-                                        nav.navigate("home") {
-                                            popUpTo("home") { inclusive = false }
-                                            launchSingleTop = true
-                                        }
-                                    } else {
-                                        val previousRoute = nav.previousBackStackEntry?.destination?.route
-                                        val returnRoute = if (previousRoute == "send") "send" else "receive"
-                                        if (!nav.popBackStack(returnRoute, inclusive = false)) {
-                                            nav.navigate(returnRoute) {
-                                                popUpTo("scan") { inclusive = true }
+                                LaunchedEffect(secureReady) {
+                                    if (secureReady) {
+                                        delay(1_000L)
+                                        if (vm.chatSessionReady.value && nav.currentDestination?.route == "scan") {
+                                            nav.navigate("home") {
+                                                popUpTo("home") { inclusive = false }
                                                 launchSingleTop = true
                                             }
                                         }
