@@ -793,7 +793,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
     val selectedTransferUris by vm.selectedTransferUris.collectAsState()
     val selectedTransferFiles by vm.selectedTransferFiles.collectAsState()
     val selectedTransferCount = selectedTransferUris.size + selectedTransferFiles.size
-    val selectedTransferBytes = selectedTransferFiles.sumOf { it.length().coerceAtLeast(0L) }
+    val selectedTransferBytes by vm.selectedTransferBytes.collectAsState()
     val activeOutgoing = transferHistory.filter { it.direction.equals("SEND", true) && it.status in setOf("SENDING", "QUEUED", "WAITING_FOR_DEVICE", "PAUSED") }
     val outgoingCount = activeOutgoing.size
     val activeIncoming = transferHistory.filter { it.direction.equals("RECEIVE", true) && it.status == "RECEIVING" }
@@ -1110,6 +1110,7 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                     if (connectedPeers.isNotEmpty()) nav.navigate("home") { launchSingleTop = true }
                     else nav.navigate("send") { launchSingleTop = true }
                 },
+                onClearSelection = { vm.clearSelectedTransferItems() },
                 outgoingCount = outgoingCount,
                 incomingCount = incomingCount,
                 onSend = {
@@ -1138,6 +1139,7 @@ private fun HomeConnectionDock(
     selectedCount: Int,
     selectedBytes: Long,
     onSendSelected: () -> Unit,
+    onClearSelection: () -> Unit,
     outgoingCount: Int,
     incomingCount: Int,
     onSend: () -> Unit,
@@ -1166,7 +1168,7 @@ private fun HomeConnectionDock(
                         Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(if (connected) "SEND" else "CONNECT & SEND")
                     }
-                    androidx.compose.material3.IconButton(onClick = onDisconnect.takeIf { connected } ?: {}) {
+                    androidx.compose.material3.IconButton(onClick = onClearSelection) {
                         Icon(Icons.Filled.Close, contentDescription = "Clear selection")
                     }
                 }
