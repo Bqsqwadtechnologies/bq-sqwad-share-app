@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -130,6 +131,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.fragment.app.FragmentActivity
 import com.bqsqwad.share.vault.PrivateVaultScreen
@@ -247,9 +255,9 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             // Pairing completion is shared by both roles. Keep this navigation at the
             // app root so the receiver is redirected too, even after the QR route pops.
             LaunchedEffect(securePairingReady, currentRoute) {
-                if (securePairingReady && currentRoute in setOf("send", "receive")) {
-                    delay(350L)
-                    if (vm.chatSessionReady.value && nav.currentDestination?.route in setOf("send", "receive")) {
+                if (securePairingReady && currentRoute in setOf("send", "receive", "scan")) {
+                    delay(250L)
+                    if (vm.chatSessionReady.value && nav.currentDestination?.route in setOf("send", "receive", "scan")) {
                         nav.navigate("home") {
                             popUpTo("home") { inclusive = false }
                             launchSingleTop = true
@@ -431,12 +439,19 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
                                 }
                                 LaunchedEffect(Unit) {
                                     delay(200L)
-                                    val previousRoute = nav.previousBackStackEntry?.destination?.route
-                                    val returnRoute = if (previousRoute == "send") "send" else "receive"
-                                    if (!nav.popBackStack(returnRoute, inclusive = false)) {
-                                        nav.navigate(returnRoute) {
-                                            popUpTo("scan") { inclusive = true }
+                                    if (vm.chatSessionReady.value) {
+                                        nav.navigate("home") {
+                                            popUpTo("home") { inclusive = false }
                                             launchSingleTop = true
+                                        }
+                                    } else {
+                                        val previousRoute = nav.previousBackStackEntry?.destination?.route
+                                        val returnRoute = if (previousRoute == "send") "send" else "receive"
+                                        if (!nav.popBackStack(returnRoute, inclusive = false)) {
+                                            nav.navigate(returnRoute) {
+                                                popUpTo("scan") { inclusive = true }
+                                                launchSingleTop = true
+                                            }
                                         }
                                     }
                                 }
@@ -1249,63 +1264,188 @@ private fun TransferGlowCircle(
 }
 
 @Composable
-private fun PairingPhone(expression: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier.size(width = 68.dp, height = 112.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(Modifier.width(22.dp).height(3.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(2.dp)))
-            Spacer(Modifier.height(12.dp))
-            Text(expression, fontSize = 25.sp)
-            Spacer(Modifier.height(7.dp))
-            Text("•••", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 private fun PairingAnimation(connected: Boolean, failed: Boolean) {
-    val transition = rememberInfiniteTransition(label = "pairing-devices")
-    val shake by transition.animateFloat(
-        initialValue = -3.5f,
-        targetValue = 3.5f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 110)),
-        label = "pairing-shake",
+    val transition = rememberInfiniteTransition(label = "pairing-characters")
+    val step by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(260, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "walking-steps",
     )
-    val left by animateDpAsState(if (connected) 0.dp else if (failed) (-32).dp else (-20 + shake * 2).dp, label = "left-device")
-    val right by animateDpAsState(if (connected) 0.dp else if (failed) 32.dp else (20 - shake * 2).dp, label = "right-device")
+    val handshakeMotion by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "handshake-motion",
+    )
+    val nodMotion by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "connected-nod",
+    )
+    val approach by animateFloatAsState(
+        targetValue = if (connected) 22f else 66f,
+        animationSpec = tween(durationMillis = if (connected) 700 else 350),
+        label = "characters-approach",
+    )
+    val joinProgress by animateFloatAsState(
+        targetValue = if (connected) 1f else 0f,
+        animationSpec = tween(durationMillis = 700),
+        label = "handshake-reach",
+    )
+    val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val ink = MaterialTheme.colorScheme.onSurface
+
     Card(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                PairingPhone(
-                    expression = if (failed) "😟" else if (connected) "😊" else "😐",
-                    modifier = Modifier.offset(x = left).graphicsLayer { rotationZ = if (connected || failed) 0f else shake },
-                )
-                Spacer(Modifier.width(24.dp))
-                PairingPhone(
-                    expression = if (failed) "😫" else if (connected) "😊" else "😐",
-                    modifier = Modifier.offset(x = right).graphicsLayer { rotationZ = if (connected || failed) 0f else -shake },
-                )
+            androidx.compose.foundation.Canvas(
+                Modifier.fillMaxWidth().height(184.dp),
+            ) {
+                val midX = size.width / 2f
+                val bodyW = 54f
+                val bodyH = 88f
+                val bodyY = size.height * 0.30f
+                val centerGap = approach
+                val leftX = midX - centerGap - bodyW / 2f
+                val rightX = midX + centerGap + bodyW / 2f
+                val walkOffset = if (connected || failed) 0f else step * 4f
+                val shake = if (connected) handshakeMotion * 2.4f else 0f
+                val nod = if (connected) nodMotion * 1.8f else 0f
+
+                fun drawCharacter(centerX: Float, isLeft: Boolean) {
+                    val left = centerX - bodyW / 2f
+                    val top = bodyY + nod
+                    val bodyTop = Offset(left, top)
+                    val bodySize = Size(bodyW, bodyH)
+                    drawRoundRect(
+                        color = surface,
+                        topLeft = bodyTop,
+                        size = bodySize,
+                        cornerRadius = CornerRadius(13f, 13f),
+                    )
+                    drawRoundRect(
+                        color = primary,
+                        topLeft = bodyTop,
+                        size = bodySize,
+                        cornerRadius = CornerRadius(13f, 13f),
+                        style = Stroke(width = 3f),
+                    )
+                    drawRoundRect(
+                        color = outline,
+                        topLeft = Offset(centerX - 8f, top + 7f),
+                        size = Size(16f, 2.8f),
+                        cornerRadius = CornerRadius(2f, 2f),
+                    )
+
+                    val faceY = top + 42f
+                    val eyeShift = if (connected) 0f else 0f
+                    drawCircle(ink, radius = 2.8f, center = Offset(centerX - 9f, faceY + eyeShift))
+                    drawCircle(ink, radius = 2.8f, center = Offset(centerX + 9f, faceY + eyeShift))
+                    drawLine(
+                        color = primary,
+                        start = Offset(centerX - 7f, faceY + 10f),
+                        end = Offset(centerX + 7f, faceY + 10f),
+                        strokeWidth = 2.6f,
+                        cap = StrokeCap.Round,
+                    )
+
+                    val shoulderY = top + 57f
+                    val innerEdge = if (isLeft) left + bodyW else left
+                    val sign = if (isLeft) 1f else -1f
+                    val shoulder = Offset(innerEdge, shoulderY)
+                    val elbow = if (joinProgress > 0f) {
+                        Offset(innerEdge + sign * (17f + 10f * joinProgress), shoulderY + 3f - shake)
+                    } else {
+                        Offset(innerEdge + sign * 8f, shoulderY + 19f + walkOffset)
+                    }
+                    val hand = if (joinProgress > 0f) {
+                        Offset(
+                            if (isLeft) midX - 1.5f else midX + 1.5f,
+                            shoulderY + 4f - shake,
+                        )
+                    } else {
+                        Offset(innerEdge + sign * 9f, shoulderY + 27f + walkOffset)
+                    }
+                    drawLine(primary, shoulder, elbow, strokeWidth = 5f, cap = StrokeCap.Round)
+                    drawLine(primary, elbow, hand, strokeWidth = 5f, cap = StrokeCap.Round)
+                    drawCircle(primary, radius = 4.2f, center = hand)
+
+                    val legY = top + bodyH
+                    val legSwing = if (connected || failed) 0f else walkOffset
+                    drawLine(
+                        primary,
+                        Offset(centerX - 13f, legY - 1f),
+                        Offset(centerX - 17f - legSwing, legY + 19f),
+                        strokeWidth = 5f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        primary,
+                        Offset(centerX + 13f, legY - 1f),
+                        Offset(centerX + 17f + legSwing, legY + 19f),
+                        strokeWidth = 5f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        ink,
+                        Offset(centerX - 21f - legSwing, legY + 19f),
+                        Offset(centerX - 12f - legSwing, legY + 19f),
+                        strokeWidth = 4f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        ink,
+                        Offset(centerX + 12f + legSwing, legY + 19f),
+                        Offset(centerX + 21f + legSwing, legY + 19f),
+                        strokeWidth = 4f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                drawCharacter(leftX, isLeft = true)
+                drawCharacter(rightX, isLeft = false)
+                if (connected) {
+                    drawCircle(
+                        color = primary,
+                        radius = 5f,
+                        center = Offset(midX, bodyY + 57f + nod - shake),
+                    )
+                }
             }
             when {
-                connected -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Connected successfully", color = MaterialTheme.colorScheme.primary)
+                connected -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = primary)
+                    Text("Connected", color = primary, style = MaterialTheme.typography.titleMedium)
                 }
-                failed -> Text("😟   😫", style = MaterialTheme.typography.headlineMedium)
-                else -> Text("🤝  Pairing devices…", style = MaterialTheme.typography.titleMedium)
+                failed -> Text("Connection interrupted", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
+                else -> Text("Walking to connect…", style = MaterialTheme.typography.titleMedium)
             }
+            Text(
+                if (connected) "Secure link established. Opening Home on both phones."
+                else if (failed) "Check Wi-Fi and scan the current code again."
+                else "Keep both phones close while they meet and pair.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
