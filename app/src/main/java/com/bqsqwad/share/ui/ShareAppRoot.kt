@@ -1345,16 +1345,17 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
             androidx.compose.foundation.Canvas(
                 Modifier.fillMaxWidth().height(184.dp),
             ) {
+                val u = density
                 val midX = size.width / 2f
-                val bodyW = 54f
-                val bodyH = 88f
+                val bodyW = 54f * u
+                val bodyH = 88f * u
                 val bodyY = size.height * 0.30f
-                val centerGap = approach
+                val centerGap = approach * u
                 val leftX = midX - centerGap - bodyW / 2f
                 val rightX = midX + centerGap + bodyW / 2f
-                val walkOffset = if (connected || failed) 0f else step * 4f
-                val shake = if (connected) handshakeMotion * 2.4f else 0f
-                val nod = if (connected) nodMotion * 1.8f else 0f
+                val walkOffset = if (connected || failed) 0f else step * 4f * u
+                val shake = if (connected) handshakeMotion * 2.4f * u else 0f
+                val nod = if (connected) nodMotion * 1.8f * u else 0f
 
                 fun drawCharacter(centerX: Float, isLeft: Boolean) {
                     val left = centerX - bodyW / 2f
@@ -1365,42 +1366,42 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                         color = surface,
                         topLeft = bodyTop,
                         size = bodySize,
-                        cornerRadius = CornerRadius(13f, 13f),
+                        cornerRadius = CornerRadius(13f * u, 13f * u),
                     )
                     drawRoundRect(
                         color = primary,
                         topLeft = bodyTop,
                         size = bodySize,
-                        cornerRadius = CornerRadius(13f, 13f),
+                        cornerRadius = CornerRadius(13f * u, 13f * u),
                         style = Stroke(width = 3f),
                     )
                     drawRoundRect(
                         color = outline,
-                        topLeft = Offset(centerX - 8f, top + 7f),
-                        size = Size(16f, 2.8f),
-                        cornerRadius = CornerRadius(2f, 2f),
+                        topLeft = Offset(centerX - 8f * u, top + 7f * u),
+                        size = Size(16f * u, 2.8f * u),
+                        cornerRadius = CornerRadius(2f * u, 2f * u),
                     )
 
-                    val faceY = top + 42f
+                    val faceY = top + 42f * u
                     val eyeShift = if (connected) 0f else 0f
-                    drawCircle(ink, radius = 2.8f, center = Offset(centerX - 9f, faceY + eyeShift))
-                    drawCircle(ink, radius = 2.8f, center = Offset(centerX + 9f, faceY + eyeShift))
+                    drawCircle(ink, radius = 2.8f * u, center = Offset(centerX - 9f * u, faceY + eyeShift))
+                    drawCircle(ink, radius = 2.8f * u, center = Offset(centerX + 9f * u, faceY + eyeShift))
                     drawLine(
                         color = primary,
-                        start = Offset(centerX - 7f, faceY + 10f),
-                        end = Offset(centerX + 7f, faceY + 10f),
-                        strokeWidth = 2.6f,
+                        start = Offset(centerX - 7f * u, faceY + 10f * u),
+                        end = Offset(centerX + 7f * u, faceY + 10f * u),
+                        strokeWidth = 2.6f * u,
                         cap = StrokeCap.Round,
                     )
 
-                    val shoulderY = top + 57f
+                    val shoulderY = top + 57f * u
                     val innerEdge = if (isLeft) left + bodyW else left
                     val sign = if (isLeft) 1f else -1f
                     val shoulder = Offset(innerEdge, shoulderY)
                     val elbow = if (joinProgress > 0f) {
-                        Offset(innerEdge + sign * (17f + 10f * joinProgress), shoulderY + 3f - shake)
+                        Offset(innerEdge + sign * (17f * u + 10f * u * joinProgress), shoulderY + 3f * u - shake)
                     } else {
-                        Offset(innerEdge + sign * 8f, shoulderY + 19f + walkOffset)
+                        Offset(innerEdge + sign * 8f, shoulderY + 19f * u + walkOffset)
                     }
                     val hand = if (joinProgress > 0f) {
                         Offset(
@@ -1408,40 +1409,40 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                             shoulderY + 4f - shake,
                         )
                     } else {
-                        Offset(innerEdge + sign * 9f, shoulderY + 27f + walkOffset)
+                        Offset(innerEdge + sign * 9f, shoulderY + 27f * u + walkOffset)
                     }
-                    drawLine(primary, shoulder, elbow, strokeWidth = 5f, cap = StrokeCap.Round)
-                    drawLine(primary, elbow, hand, strokeWidth = 5f, cap = StrokeCap.Round)
-                    drawCircle(primary, radius = 4.2f, center = hand)
+                    drawLine(primary, shoulder, elbow, strokeWidth = 5f * u, cap = StrokeCap.Round)
+                    drawLine(primary, elbow, hand, strokeWidth = 5f * u, cap = StrokeCap.Round)
+                    drawCircle(primary, radius = 4.2f * u, center = hand)
 
                     val legY = top + bodyH
                     val legSwing = if (connected || failed) 0f else walkOffset
                     drawLine(
                         primary,
-                        Offset(centerX - 13f, legY - 1f),
-                        Offset(centerX - 17f - legSwing, legY + 19f),
-                        strokeWidth = 5f,
+                        Offset(centerX - 13f * u, legY - 1f),
+                        Offset(centerX - 17f * u - legSwing, legY + 19f * u),
+                        strokeWidth = 5f * u,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         primary,
-                        Offset(centerX + 13f, legY - 1f),
-                        Offset(centerX + 17f + legSwing, legY + 19f),
-                        strokeWidth = 5f,
+                        Offset(centerX + 13f * u, legY - 1f),
+                        Offset(centerX + 17f * u + legSwing, legY + 19f * u),
+                        strokeWidth = 5f * u,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         ink,
-                        Offset(centerX - 21f - legSwing, legY + 19f),
-                        Offset(centerX - 12f - legSwing, legY + 19f),
-                        strokeWidth = 4f,
+                        Offset(centerX - 21f * u - legSwing, legY + 19f * u),
+                        Offset(centerX - 12f * u - legSwing, legY + 19f * u),
+                        strokeWidth = 4f * u,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         ink,
-                        Offset(centerX + 12f + legSwing, legY + 19f),
-                        Offset(centerX + 21f + legSwing, legY + 19f),
-                        strokeWidth = 4f,
+                        Offset(centerX + 12f * u + legSwing, legY + 19f * u),
+                        Offset(centerX + 21f * u + legSwing, legY + 19f * u),
+                        strokeWidth = 4f * u,
                         cap = StrokeCap.Round,
                     )
                 }
@@ -1451,8 +1452,8 @@ private fun PairingAnimation(connected: Boolean, failed: Boolean) {
                 if (connected) {
                     drawCircle(
                         color = primary,
-                        radius = 5f,
-                        center = Offset(midX, bodyY + 57f + nod - shake),
+                        radius = 5f * u,
+                        center = Offset(midX, bodyY + 57f * u + nod - shake),
                     )
                 }
             }
