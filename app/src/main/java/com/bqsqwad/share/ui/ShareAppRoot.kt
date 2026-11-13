@@ -909,8 +909,12 @@ private fun Home(nav: NavHostController, vm: ShareViewModel, ads: AdManager, adF
                                     .filter { it.localPath?.let { path -> File(path).let { file -> file.isFile && file.canRead() && file.extension.lowercase() in setOf("apk", "apks") } } == true }
                                     .distinctBy { it.localPath }
                                     .filter { received ->
-                                        val pkg = received.localPath?.let { path ->
-                                            runCatching { context.packageManager.getPackageArchiveInfo(path, 0)?.packageName }.getOrNull()
+                                        val pkg = if (received.displayName.endsWith(".apks", ignoreCase = true)) {
+                                            received.displayName.removePrefix("outgoing-").removeSuffix(".apks")
+                                        } else {
+                                            received.localPath?.let { path ->
+                                                runCatching { context.packageManager.getPackageArchiveInfo(path, 0)?.packageName }.getOrNull()
+                                            }
                                         }
                                         pkg.isNullOrBlank() || installedApps.none { it.packageName == pkg }
                                     }
