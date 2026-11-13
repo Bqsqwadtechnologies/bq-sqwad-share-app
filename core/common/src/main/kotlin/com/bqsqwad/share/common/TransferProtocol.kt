@@ -27,7 +27,7 @@ object TransferProtocol {
     const val TYPE_RESUME_REQUEST: Byte = 10
     const val DEFAULT_CHUNK = 256 * 1024
     const val MAX_CHUNK = 1024 * 1024
-    const val MAX_RESUMABLE_CHUNK = 256 * 1024
+    const val MAX_RESUMABLE_CHUNK = 900 * 1024
 
     fun sha256(data: ByteArray, offset: Int = 0, length: Int = data.size): ByteArray {
         val d = MessageDigest.getInstance("SHA-256")
