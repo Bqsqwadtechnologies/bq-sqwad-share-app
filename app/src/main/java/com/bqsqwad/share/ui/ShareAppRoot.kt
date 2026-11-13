@@ -2219,7 +2219,7 @@ private fun installReceivedAppBundle(context: Context, archive: File) {
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(context, com.bqsqwad.share.MainActivity::class.java)
         val pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
-            if (android.os.Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0
+            (if (android.os.Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
         val callback = android.app.PendingIntent.getActivity(context, sessionId, launchIntent, pendingFlags)
         session.commit(callback.intentSender)
         Toast.makeText(context, "App installation started. Follow the Android installer prompts.", Toast.LENGTH_LONG).show()
