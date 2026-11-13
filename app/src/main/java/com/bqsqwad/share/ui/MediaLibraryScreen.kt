@@ -92,9 +92,6 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     var videoFullScreen by remember { mutableStateOf(false) }
     val selectedMediaKeys = remember { mutableStateListOf<String>() }
     LaunchedEffect(selectedMediaKeys.size) { onSelectionChanged(selectedMediaKeys.isNotEmpty()) }
-    LaunchedEffect(selectedMediaKeys.toList(), visibleMedia) {
-        vm?.replaceSelectedTransferItems(visibleMedia.filter { it.key in selectedMediaKeys }.map { it.uri }, emptyList())
-    }
     var media by remember { mutableStateOf<List<ShareMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(false) }
@@ -205,6 +202,9 @@ fun MediaLibraryScreen(initialKind: String = "music", compact: Boolean = false, 
     }
 
     val visibleMedia = media.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
+    LaunchedEffect(selectedMediaKeys.toList(), visibleMedia) {
+        vm?.replaceSelectedTransferItems(visibleMedia.filter { it.key in selectedMediaKeys }.map { it.uri }, emptyList())
+    }
 
     LaunchedEffect(activePage, kind, controller) {
         val player = controller ?: return@LaunchedEffect
