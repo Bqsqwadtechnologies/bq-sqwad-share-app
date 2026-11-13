@@ -1258,6 +1258,11 @@ private fun locationServicesEnabled(context: Context): Boolean = runCatching {
 private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: String, autoSendOnConnect: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // Observe Navigation Compose's back stack. Pairing can finish while the QR
+    // scanner is being popped, so reading currentBackStackEntry only once can
+    // miss the send/receive destination and leave the UI on the connecting panel.
+    val activeBackStackEntry by nav.currentBackStackEntryAsState()
+    val activeRoute = activeBackStackEntry?.destination?.route
     val qr by vm.pairingQr.collectAsState()
     val hostBusy by vm.hostBusy.collectAsState()
     val joinBusy by vm.joinBusy.collectAsState()
@@ -1322,14 +1327,20 @@ private fun ConnectPanel(nav: NavHostController, vm: ShareViewModel, title: Stri
             delay(1000L)
         }
     }
-    LaunchedEffect(secureReady, autoSendOnConnect) {
-        if (secureReady && nav.currentBackStackEntry?.destination?.route in setOf("send", "receive")) {
-            // Hold the completed phone-to-phone convergence animation briefly on BOTH devices,
-            // then return to the swipeable Home library with the connection still active.
-            delay(2_400L)
-            nav.navigate("home") {
-                popUpTo("home") { inclusive = false }
-                launchSingleTop = true
+    LaunchedEffect(secureReady, autoSendOnConnect, activeRoute) {
+        // Wait until Navigation Compose has settled on the send/receive screen.
+        // Including activeRoute as a key retries this when secure pairing completes
+        // during the scanner's popBackStack transition.
+        if (secureReady && activeRoute in setOf("send", "receive")) {
+            delay(900L)
+            if (vm.chatSessionReady.value &&
+                nav.currentDestination?.route in setOf("send", "receive")
+            ) {
+                // Both phones return to Home with the authenticated Wi-Fi session intact.
+                nav.navigate("home") {
+                    popUpTo("home") { inclusive = false }
+                    launchSingleTop = true
+                }
             }
         }
     }
