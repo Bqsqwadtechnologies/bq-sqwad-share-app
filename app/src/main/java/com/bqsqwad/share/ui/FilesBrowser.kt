@@ -578,7 +578,11 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                         },
                     ) { Icon(Icons.Filled.FolderZip, contentDescription = if (archiving) "Creating archive" else "Create ZIP") }
                     IconButton(onClick = { selected.clear(); selectedUris.clear(); selectedFiles.clear(); vm.clearSelectedTransferItems() }) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
-                    IconButton(onClick = { shareDialog = true }) { Icon(Icons.Filled.Send, contentDescription = "Send selected items") }
+                    Button(onClick = {
+                        vm.replaceSelectedTransferItems(selectedUris.values.toList(), selectedFiles.values.flatten())
+                        vm.sendSelectedTransferItems(autoSend = true)
+                        nav.navigate("send")
+                    }) { Icon(Icons.Filled.Send, contentDescription = null); Text(" Send ${selected.size}") }
                 }
             }
         }

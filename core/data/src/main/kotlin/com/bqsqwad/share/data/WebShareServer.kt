@@ -114,7 +114,7 @@ class WebShareServer(
             val query = target.substringAfter('?', "")
             val queryPin = query.split('&').firstNotNullOfOrNull { part ->
                 if (part.startsWith("pin=")) runCatching {
-                    URLDecoder.decode(part.substringAfter('='), StandardCharsets.UTF_8)
+                    URLDecoder.decode(part.substringAfter('='), "UTF-8")
                 }.getOrNull() else null
             }
             val clientAddress = sock.inetAddress.hostAddress.orEmpty()
@@ -137,7 +137,7 @@ class WebShareServer(
                 method == "GET" && path == "/" -> write(out, 200, "text/html", page())
                 method == "GET" && path.startsWith("/file/") -> {
                     val name = runCatching {
-                        URLDecoder.decode(path.removePrefix("/file/"), StandardCharsets.UTF_8)
+                        URLDecoder.decode(path.removePrefix("/file/"), "UTF-8")
                     }.getOrNull()
                     val file = name?.let { requested -> shared.firstOrNull { it.name == requested } }
                     if (file == null || !file.isFile) write(out, 404, "text/plain", "Missing")
@@ -204,7 +204,7 @@ class WebShareServer(
             return
         }
         val requestedName = headers["x-file-name"]?.let { encoded ->
-            runCatching { URLDecoder.decode(encoded, StandardCharsets.UTF_8) }.getOrNull()
+            runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrNull()
         }.orEmpty()
         val leafName = requestedName.substringAfterLast('/').substringAfterLast('\\')
         val safeName = leafName.filter { it.isLetterOrDigit() || it in " ._()-[]" }.trim().trim('.').take(180)

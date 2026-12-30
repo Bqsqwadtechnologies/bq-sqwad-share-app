@@ -19,4 +19,7 @@
     <external-files-path name="received_folders" path="Folders/" />
     <external-files-path name="received_files" path="Files/" />
     <external-files-path name="computer_uploads" path="FromComputer/" />
+    <cache-path name="courier_outgoing" path="courier/" />
+    <external-files-path name="courier_opened" path="Courier/" />
+    <files-path name="courier_opened_internal" path="Courier/" />
 </paths>

@@ -2,16 +2,18 @@ package com.bqsqwad.share.ads
 
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
+import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.appopen.AppOpenAd
-import com.google.android.gms.ads.appopen.AppOpenAd.AppOpenAdLoadCallback
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -21,60 +23,94 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * Ad rules (Google Play / AdMob policy):
+ *  - Nothing loads before the UMP consent flow has finished.
+ *  - Full-screen ads appear only at natural breaks: app launch / return (App Open),
+ *    moving between screens, and after a transfer finishes.
+ *  - Never while pairing, scanning, transferring, typing, or inside Private Vault ([setBusy]).
+ *  - Rewarded ads are always opt-in, and an active ad-free reward silences every non-rewarded ad.
+ */
 @Singleton
 class AdManager @Inject constructor(@ApplicationContext private val context: Context) {
+    companion object {
+        const val FIRST_BREAK_DELAY_MS = 45_000L
+        const val BREAK_GAP_MS = 60_000L
+        const val DONE_GAP_MS = 45_000L
+        const val APP_OPEN_AWAY_MS = 30_000L
+        const val APP_OPEN_GAP_MS = 180_000L
+        private const val APP_OPEN_TTL_MS = 4 * 60 * 60 * 1000L
+    }
+
     private val _canRequestAdsState = MutableStateFlow(false)
     val canRequestAdsState: StateFlow<Boolean> = _canRequestAdsState.asStateFlow()
+    private val _privacyOptionsRequired = MutableStateFlow(false)
+    val privacyOptionsRequired: StateFlow<Boolean> = _privacyOptionsRequired.asStateFlow()
+    private val _adFree = MutableStateFlow(false)
+    /** True while a reward or premium grants an ad-free period. */
+    val adFree: StateFlow<Boolean> = _adFree.asStateFlow()
 
     private var mobileAdsInitialized = false
     private var adFreeRewarded: RewardedAd? = null
     private var premiumRewarded: RewardedAd? = null
-    private var transferInterstitial: InterstitialAd? = null
+    private var breakInterstitial: InterstitialAd? = null
     private var folderInterstitial: InterstitialAd? = null
     private var appOpenAd: AppOpenAd? = null
-    @Volatile private var appOpenAllowed = false
+    private var appOpenLoadedAt = 0L
+    private var loadingAppOpen = false
+    private var loadingBreak = false
+    private var loadingFolder = false
+    private var loadingAdFree = false
+    private var loadingPremium = false
+
+    private val startedAt = SystemClock.elapsedRealtime()
+    private var lastFullScreenAt = 0L
     private var lastAppOpenAt = 0L
-    private var lastInterstitialAt = 0L
+    private var backgroundedAt = 0L
+    private var showingFullScreen = false
+    private var coldStartShown = false
+    @Volatile private var busy = false
 
     var consentResolved: Boolean = false
         private set
     var canRequestAds: Boolean = false
         private set
-    var rewardedLoaded: Boolean = false
-        private set
+    val rewardedLoaded: Boolean get() = adFreeRewarded != null
 
-    fun startConsent(activity: Activity, onDone: () -> Unit) {
-        val params = ConsentRequestParameters.Builder().build()
+    private fun request() = AdRequest.Builder().build()
+
+    fun startConsent(activity: Activity, onDone: () -> Unit = {}) {
         val consent = UserMessagingPlatform.getConsentInformation(context)
-        consent.requestConsentInfoUpdate(activity, params, {
-            UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) {
-                consentResolved = true
-                canRequestAds = consent.canRequestAds()
-                _canRequestAdsState.value = canRequestAds
-                if (canRequestAds) initializeAdsIfAllowed()
-                onDone()
-            }
-        }, {
+        val finish = {
             consentResolved = true
-            canRequestAds = consent.canRequestAds()
-            _canRequestAdsState.value = canRequestAds
-            if (canRequestAds) initializeAdsIfAllowed()
+            refreshConsent(consent)
             onDone()
-        })
+            if (canRequestAds) showAppOpenIfReady(activity, coldStart = true)
+        }
+        // Consent from an earlier session lets ads start loading immediately.
+        if (consent.canRequestAds()) refreshConsent(consent)
+        consent.requestConsentInfoUpdate(
+            activity, ConsentRequestParameters.Builder().build(),
+            { UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { finish() } },
+            { finish() },
+        )
+    }
+
+    private fun refreshConsent(consent: ConsentInformation) {
+        canRequestAds = consent.canRequestAds()
+        _canRequestAdsState.value = canRequestAds
+        _privacyOptionsRequired.value = consent.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+        if (canRequestAds) initialize() else clearLoadedAds()
     }
 
     fun privacyOptions(activity: Activity) {
         UserMessagingPlatform.showPrivacyOptionsForm(activity) {
-            val consent = UserMessagingPlatform.getConsentInformation(context)
-            canRequestAds = consent.canRequestAds()
-            _canRequestAdsState.value = canRequestAds
-            if (canRequestAds) initializeAdsIfAllowed() else clearLoadedAds()
+            refreshConsent(UserMessagingPlatform.getConsentInformation(context))
         }
     }
 
     @Synchronized
-    private fun initializeAdsIfAllowed() {
-        if (!canRequestAds) return
+    private fun initialize() {
         if (!mobileAdsInitialized) {
             mobileAdsInitialized = true
             MobileAds.initialize(context) {}
@@ -83,126 +119,125 @@ class AdManager @Inject constructor(@ApplicationContext private val context: Con
     }
 
     private fun clearLoadedAds() {
-        adFreeRewarded = null
-        premiumRewarded = null
-        transferInterstitial = null
-        folderInterstitial = null
-        appOpenAd = null
-        rewardedLoaded = false
+        adFreeRewarded = null; premiumRewarded = null; breakInterstitial = null; folderInterstitial = null; appOpenAd = null
     }
+
+    /** Pairing, scanning, active transfer, text entry or Private Vault. */
+    fun setBusy(value: Boolean) { busy = value }
+    fun setAdFree(value: Boolean) { _adFree.value = value }
+
+    /** Whether banners and natives may render now. */
+    val inlineAllowed: Boolean get() = canRequestAds && !_adFree.value
 
     fun preload() {
         if (!canRequestAds) return
-        val request = AdRequest.Builder().build()
-        RewardedAd.load(context, AdUnits.AD_FREE_REWARDED, request, object : RewardedAdLoadCallback() {
-            override fun onAdLoaded(ad: RewardedAd) { adFreeRewarded = ad; rewardedLoaded = true }
-            override fun onAdFailedToLoad(error: LoadAdError) { adFreeRewarded = null; rewardedLoaded = false }
-        })
-        RewardedAd.load(context, AdUnits.PREMIUM_REWARDED, request, object : RewardedAdLoadCallback() {
-            override fun onAdLoaded(ad: RewardedAd) { premiumRewarded = ad }
-            override fun onAdFailedToLoad(error: LoadAdError) { premiumRewarded = null }
-        })
-        InterstitialAd.load(context, AdUnits.TRANSFER_INTERSTITIAL, request, object : InterstitialAdLoadCallback() {
-            override fun onAdLoaded(ad: InterstitialAd) { transferInterstitial = ad }
-            override fun onAdFailedToLoad(error: LoadAdError) { transferInterstitial = null }
-        })
-        InterstitialAd.load(context, AdUnits.FOLDER_COMPLETE_INTERSTITIAL, request, object : InterstitialAdLoadCallback() {
-            override fun onAdLoaded(ad: InterstitialAd) { folderInterstitial = ad }
-            override fun onAdFailedToLoad(error: LoadAdError) { folderInterstitial = null }
-        })
-        AppOpenAd.load(
-            context,
-            AdUnits.APP_OPEN,
-            request,
-            AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT,
-            object : AppOpenAdLoadCallback() {
-                override fun onAdLoaded(ad: AppOpenAd) { appOpenAd = ad }
-                override fun onAdFailedToLoad(error: LoadAdError) { appOpenAd = null }
-            },
-        )
+        if (adFreeRewarded == null && !loadingAdFree) {
+            loadingAdFree = true
+            RewardedAd.load(context, AdUnits.AD_FREE_REWARDED, request(), object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) { adFreeRewarded = ad; loadingAdFree = false }
+                override fun onAdFailedToLoad(error: LoadAdError) { loadingAdFree = false }
+            })
+        }
+        if (premiumRewarded == null && !loadingPremium) {
+            loadingPremium = true
+            RewardedAd.load(context, AdUnits.PREMIUM_REWARDED, request(), object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) { premiumRewarded = ad; loadingPremium = false }
+                override fun onAdFailedToLoad(error: LoadAdError) { loadingPremium = false }
+            })
+        }
+        if (_adFree.value) return
+        if (breakInterstitial == null && !loadingBreak) {
+            loadingBreak = true
+            InterstitialAd.load(context, AdUnits.TRANSFER_INTERSTITIAL, request(), object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) { breakInterstitial = ad; loadingBreak = false }
+                override fun onAdFailedToLoad(error: LoadAdError) { loadingBreak = false }
+            })
+        }
+        if (folderInterstitial == null && !loadingFolder) {
+            loadingFolder = true
+            InterstitialAd.load(context, AdUnits.FOLDER_COMPLETE_INTERSTITIAL, request(), object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) { folderInterstitial = ad; loadingFolder = false }
+                override fun onAdFailedToLoad(error: LoadAdError) { loadingFolder = false }
+            })
+        }
+        val stale = SystemClock.elapsedRealtime() - appOpenLoadedAt > APP_OPEN_TTL_MS
+        if ((appOpenAd == null || stale) && !loadingAppOpen) {
+            loadingAppOpen = true
+            AppOpenAd.load(context, AdUnits.APP_OPEN, request(), object : AppOpenAd.AppOpenAdLoadCallback() {
+                override fun onAdLoaded(ad: AppOpenAd) { appOpenAd = ad; appOpenLoadedAt = SystemClock.elapsedRealtime(); loadingAppOpen = false }
+                override fun onAdFailedToLoad(error: LoadAdError) { loadingAppOpen = false }
+            })
+        }
     }
 
-    fun setAppOpenAllowed(allowed: Boolean) { appOpenAllowed = allowed }
+    private fun blocked(activity: Activity) =
+        !canRequestAds || _adFree.value || busy || showingFullScreen || activity.isFinishing || activity.isDestroyed
 
-    fun showAppOpenIfReady(activity: Activity) {
-        if (!canRequestAds || !appOpenAllowed || activity.isFinishing || activity.isDestroyed) return
-        val now = System.currentTimeMillis()
-        if (now - lastAppOpenAt < 4 * 60 * 60 * 1000L) return
+    fun onAppBackgrounded() { if (!showingFullScreen) backgroundedAt = SystemClock.elapsedRealtime() }
+
+    fun onAppForegrounded(activity: Activity) {
+        val away = backgroundedAt
+        backgroundedAt = 0L
+        if (away == 0L || SystemClock.elapsedRealtime() - away < APP_OPEN_AWAY_MS) return
+        showAppOpenIfReady(activity, coldStart = false)
+    }
+
+    private fun showAppOpenIfReady(activity: Activity, coldStart: Boolean) {
+        if (coldStart && coldStartShown) return
+        if (blocked(activity)) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastAppOpenAt != 0L && now - lastAppOpenAt < APP_OPEN_GAP_MS) return
         val ad = appOpenAd ?: run { preload(); return }
+        if (coldStart) coldStartShown = true
         appOpenAd = null
-        lastAppOpenAt = now
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { preload() }
-            override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) { preload() }
-        }
-        runCatching { ad.show(activity) }.onFailure { preload() }
+        present(now, isAppOpen = true, onDone = {}) { ad.fullScreenContentCallback = it; ad.show(activity) }
     }
 
+    /** Call when the user moves between screens or tabs. Shows at most once per [BREAK_GAP_MS]. */
+    fun maybeShowBreak(activity: Activity) {
+        if (blocked(activity)) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - startedAt < FIRST_BREAK_DELAY_MS || now - lastFullScreenAt < BREAK_GAP_MS) return
+        val ad = breakInterstitial ?: run { preload(); return }
+        breakInterstitial = null
+        present(now, isAppOpen = false, onDone = {}) { ad.fullScreenContentCallback = it; ad.show(activity) }
+    }
+
+    /** Call once a transfer has fully finished and its result has been shown. */
     fun showTransferComplete(activity: Activity, folderArchive: Boolean = false) {
-        if (!canRequestAds || activity.isFinishing || activity.isDestroyed) return
-        val now = System.currentTimeMillis()
-        if (now - lastInterstitialAt < 90 * 1000L) return
-        val ad = if (folderArchive) folderInterstitial else transferInterstitial
-        if (ad == null) { preload(); return }
-        if (folderArchive) folderInterstitial = null else transferInterstitial = null
-        lastInterstitialAt = now
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { preload() }
-            override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) { preload() }
-        }
-        runCatching { ad.show(activity) }.onFailure { preload() }
+        if (blocked(activity)) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFullScreenAt < DONE_GAP_MS) return
+        val ad = (if (folderArchive) folderInterstitial ?: breakInterstitial else breakInterstitial ?: folderInterstitial) ?: run { preload(); return }
+        if (ad === folderInterstitial) folderInterstitial = null else breakInterstitial = null
+        present(now, isAppOpen = false, onDone = {}) { ad.fullScreenContentCallback = it; ad.show(activity) }
     }
 
-    fun showAdFreeRewarded(
-        activity: Activity,
-        onReward: () -> Unit,
-        onUnavailable: () -> Unit = {},
-    ) {
-        val ad = adFreeRewarded
-        if (!canRequestAds || ad == null) {
-            preload()
-            onUnavailable()
-            return
+    private inline fun present(now: Long, isAppOpen: Boolean, crossinline onDone: () -> Unit, show: (FullScreenContentCallback) -> Unit) {
+        showingFullScreen = true
+        lastFullScreenAt = now
+        if (isAppOpen) lastAppOpenAt = now
+        val cb = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { showingFullScreen = false; lastFullScreenAt = SystemClock.elapsedRealtime(); preload(); onDone() }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) { showingFullScreen = false; preload(); onDone() }
         }
-        adFreeRewarded = null
-        rewardedLoaded = false
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { preload() }
-            override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) {
-                preload()
-                onUnavailable()
-            }
-        }
-        runCatching { ad.show(activity) { onReward() } }
-            .onFailure {
-                preload()
-                onUnavailable()
-            }
+        runCatching { show(cb) }.onFailure { showingFullScreen = false; preload() }
     }
 
-    fun showPremiumRewarded(
-        activity: Activity,
-        onReward: () -> Unit,
-        onUnavailable: () -> Unit = {},
-    ) {
-        val ad = premiumRewarded
-        if (!canRequestAds || ad == null) {
-            preload()
-            onUnavailable()
-            return
-        }
-        premiumRewarded = null
+    fun showAdFreeRewarded(activity: Activity, onReward: () -> Unit, onUnavailable: () -> Unit = {}) =
+        showRewarded(activity, adFreeRewarded, { adFreeRewarded = null }, onReward, onUnavailable)
+
+    fun showPremiumRewarded(activity: Activity, onReward: () -> Unit, onUnavailable: () -> Unit = {}) =
+        showRewarded(activity, premiumRewarded, { premiumRewarded = null }, onReward, onUnavailable)
+
+    private fun showRewarded(activity: Activity, ad: RewardedAd?, consume: () -> Unit, onReward: () -> Unit, onUnavailable: () -> Unit) {
+        if (!canRequestAds || ad == null || activity.isFinishing) { preload(); onUnavailable(); return }
+        consume()
+        showingFullScreen = true
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { preload() }
-            override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) {
-                preload()
-                onUnavailable()
-            }
+            override fun onAdDismissedFullScreenContent() { showingFullScreen = false; lastFullScreenAt = SystemClock.elapsedRealtime(); preload() }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) { showingFullScreen = false; preload(); onUnavailable() }
         }
-        runCatching { ad.show(activity) { onReward() } }
-            .onFailure {
-                preload()
-                onUnavailable()
-            }
+        runCatching { ad.show(activity) { onReward() } }.onFailure { showingFullScreen = false; preload(); onUnavailable() }
     }
 }
