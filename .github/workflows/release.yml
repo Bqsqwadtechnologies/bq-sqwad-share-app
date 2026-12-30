@@ -20,6 +20,9 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           test -s "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Pick a version code higher than every earlier release
+        # Each run gets a bigger number, so a new release APK always installs over the last one as an update.
+        run: echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))" >> "$GITHUB_ENV"
       - name: Verify Gradle wrapper
         run: ./gradlew --version
       - name: Unit tests
@@ -29,8 +32,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          VERSION_CODE: "2"
-          VERSION_NAME: "1.1.0"
+          VERSION_NAME: "1.2.0"
         run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
       - name: Upload release APK
         uses: actions/upload-artifact@v4

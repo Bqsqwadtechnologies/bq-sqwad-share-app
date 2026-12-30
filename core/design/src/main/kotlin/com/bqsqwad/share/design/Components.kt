@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,15 +53,15 @@ fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
     Box(
         modifier.fillMaxSize().background(Bq.Bg).drawBehind {
             drawCircle(
-                Brush.radialGradient(listOf(Bq.Blue.copy(alpha = 0.30f), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.05f), radius = size.width * 0.95f),
+                Brush.radialGradient(listOf(Bq.Blue.copy(alpha = if (Bq.isDark) 0.30f else 0.10f), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.05f), radius = size.width * 0.95f),
                 radius = size.width * 0.95f, center = Offset(size.width * 0.1f, size.height * 0.05f),
             )
             drawCircle(
-                Brush.radialGradient(listOf(Bq.Cyan.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.95f, size.height * 0.45f), radius = size.width * 0.8f),
+                Brush.radialGradient(listOf(Bq.Cyan.copy(alpha = if (Bq.isDark) 0.16f else 0.08f), Color.Transparent), center = Offset(size.width * 0.95f, size.height * 0.45f), radius = size.width * 0.8f),
                 radius = size.width * 0.8f, center = Offset(size.width * 0.95f, size.height * 0.45f),
             )
             drawCircle(
-                Brush.radialGradient(listOf(Bq.Violet.copy(alpha = 0.14f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.95f), radius = size.width * 0.8f),
+                Brush.radialGradient(listOf(Bq.Violet.copy(alpha = if (Bq.isDark) 0.14f else 0.06f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.95f), radius = size.width * 0.8f),
                 radius = size.width * 0.8f, center = Offset(size.width * 0.2f, size.height * 0.95f),
             )
         },
@@ -78,7 +79,7 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(corner)
-    var m = modifier.clip(shape)
+    var m = (if (!Bq.isDark && brush == null) modifier.shadow(6.dp, shape, ambientColor = Color(0x220B2A6B), spotColor = Color(0x220B2A6B)) else modifier).clip(shape)
         .background(brush ?: SolidColor(Bq.Card))
         .border(BorderStroke(1.dp, Bq.Stroke), shape)
     if (onClick != null) m = m.clickable(onClick = onClick)
@@ -174,7 +175,7 @@ fun ToolTile(title: String, subtitle: String?, icon: ImageVector, brush: Brush, 
             IconBubble(icon, brush, 42.dp, 21.dp)
             Spacer(Modifier.weight(1f))
             if (badge != null) Text(
-                badge, style = MaterialTheme.typography.labelSmall, color = Bq.Bg,
+                badge, style = MaterialTheme.typography.labelSmall, color = Bq.Ink,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Bq.Yellow).padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
@@ -227,7 +228,7 @@ fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
         }
         Switch(
             checked, onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = Bq.Blue, checkedThumbColor = Color.White, uncheckedTrackColor = Bq.Card, uncheckedBorderColor = Bq.Stroke, uncheckedThumbColor = Bq.Muted),
+            colors = SwitchDefaults.colors(checkedTrackColor = Bq.Blue, checkedThumbColor = Color.White, uncheckedTrackColor = Bq.Track, uncheckedBorderColor = Bq.Stroke, uncheckedThumbColor = Bq.Muted),
         )
     }
 }
@@ -258,7 +259,7 @@ fun StatPill(value: String, label: String, modifier: Modifier = Modifier) {
 @Composable
 fun LinearBar(progress: Float, modifier: Modifier = Modifier, brush: Brush = Bq.Primary, height: Dp = 8.dp) {
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(400), label = "bar")
-    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(Bq.Card)) {
+    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(Bq.Track)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(50)).background(brush))
     }
 }
@@ -269,7 +270,7 @@ fun ProgressRing(progress: Float, modifier: Modifier = Modifier, size: Dp = 56.d
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val s = Stroke(stroke.toPx(), cap = StrokeCap.Round)
-            drawArc(Bq.Card, 0f, 360f, false, style = s)
+            drawArc(Bq.Track, 0f, 360f, false, style = s)
             drawArc(Brush.sweepGradient(listOf(Bq.Blue, Bq.Cyan, Bq.Mint, Bq.Blue)), -90f, 360f * p, false, style = s)
         }
         content()

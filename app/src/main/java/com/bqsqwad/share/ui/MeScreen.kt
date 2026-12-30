@@ -7,6 +7,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
@@ -68,7 +76,7 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     PageScaffold("Me", "Your sharing, your settings") {
-        GlassCard(Modifier.fillMaxWidth(), corner = 28.dp, brush = Brush.linearGradient(listOf(Color(0xFF1A2A6C), Color(0xFF0E1838)))) {
+        GlassCard(Modifier.fillMaxWidth(), corner = 28.dp, brush = Bq.Hero) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandLogo(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)), "BQ Sqwad Share")
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -105,6 +113,13 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
             }
         }
 
+        SectionTitle("Appearance")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(Triple("dark", "Midnight", Icons.Rounded.DarkMode), Triple("light", "Daylight", Icons.Rounded.LightMode), Triple("system", "Auto", Icons.Rounded.BrightnessAuto)).forEach { (id, label, icon) ->
+                ThemeSwatch(label, icon, id, s.themeMode == id, Modifier.weight(1f)) { vm.theme(id) }
+            }
+        }
+
         SectionTitle("Accent")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("royal" to "Royal blue", "violet" to "Violet", "mint" to "Mint", "ember" to "Ember").forEach { (id, label) ->
@@ -136,5 +151,35 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
             if (BuildConfig.DEBUG) ListRow("Ad diagnostics", "Debug builds only", Icons.Rounded.Info, Bq.Danger, onClick = { nav.go(Routes.DEBUG) })
         }
         ButtonRow { GhostButton("Clear transfer history", Modifier.weight(1f), height = 44.dp, tint = Bq.Red) { vm.clearHistory(); context.toast("History cleared. Your files were kept.") } }
+    }
+}
+
+
+/** Mini preview of each theme so people see what they pick. */
+@Composable
+private fun ThemeSwatch(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, id: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val bg = when (id) { "light" -> Color(0xFFF3F6FC); "dark" -> Color(0xFF050A1A); else -> Color(0xFF7A869F) }
+    val card = when (id) { "light" -> Color.White; "dark" -> Color(0xFF16224A); else -> Color(0xFFDDE4F1) }
+    androidx.compose.foundation.layout.Column(
+        modifier.clip(shape).background(Bq.Card)
+            .border(if (selected) 2.dp else 1.dp, if (selected) Bq.Blue else Bq.Stroke, shape)
+            .clickable(onClick = onClick).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (id == "system") Brush.horizontalGradient(0.5f to Color(0xFF050A1A), 0.5f to Color(0xFFF3F6FC)) else Brush.linearGradient(listOf(bg, bg))),
+        ) {
+            androidx.compose.foundation.layout.Box(Modifier.padding(8.dp).fillMaxWidth(0.7f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(card))
+            androidx.compose.foundation.layout.Box(Modifier.align(Alignment.BottomStart).padding(8.dp).size(width = 34.dp, height = 14.dp).clip(RoundedCornerShape(7.dp)).background(Bq.Primary))
+            if (selected) androidx.compose.material3.Icon(Icons.Rounded.CheckCircle, null, tint = Bq.Blue, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(Color.White, RoundedCornerShape(50)))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(icon, null, tint = if (selected) Bq.Blue else Bq.Muted, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Bq.Text, maxLines = 1)
+        }
     }
 }

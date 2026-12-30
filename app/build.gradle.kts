@@ -54,6 +54,10 @@ extensions.configure<ApplicationExtension> {
         }
         debug {
             isMinifyEnabled = false
+            // Installs next to the real app as "BQ Share Dev", so a test build never
+            // blocks installing the signed release (different signing keys).
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
         }
     }
 

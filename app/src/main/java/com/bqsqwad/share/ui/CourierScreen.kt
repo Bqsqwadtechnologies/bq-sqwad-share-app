@@ -196,9 +196,9 @@ private fun OpenPanel(vm: ShareViewModel) {
         }
     } else {
         GlassCard(Modifier.fillMaxWidth(), brush = Bq.Receive, corner = 26.dp) {
-            Text("Unlocked", style = MaterialTheme.typography.headlineSmall, color = Bq.Bg)
-            Text("${o.files.size} file${if (o.files.size != 1) "s" else ""}" + (if (o.sender.isNotBlank()) " from ${o.sender}" else ""), color = Bq.Bg)
-            if (o.note.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text("“${o.note}”", color = Bq.Bg, style = MaterialTheme.typography.bodyMedium) }
+            Text("Unlocked", style = MaterialTheme.typography.headlineSmall, color = Bq.Ink)
+            Text("${o.files.size} file${if (o.files.size != 1) "s" else ""}" + (if (o.sender.isNotBlank()) " from ${o.sender}" else ""), color = Bq.Ink)
+            if (o.note.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text("“${o.note}”", color = Bq.Ink, style = MaterialTheme.typography.bodyMedium) }
         }
         GlassCard(Modifier.fillMaxWidth(), padding = 6.dp) {
             o.files.forEach { f ->

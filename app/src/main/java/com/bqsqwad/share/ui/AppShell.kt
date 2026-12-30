@@ -82,7 +82,15 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
         }
     }
-    ShareTheme(dark = true, accent = settings?.accent ?: "royal") {
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (settings?.themeMode) { "light" -> false; "system" -> systemDark; else -> true }
+    androidx.compose.runtime.SideEffect {
+        androidx.core.view.WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
+            isAppearanceLightNavigationBars = !dark
+            isAppearanceLightStatusBars = !dark
+        }
+    }
+    ShareTheme(dark = dark, accent = settings?.accent ?: "royal") {
         CompositionLocalProvider(LocalHapticFeedback provides haptics) {
             if (settings == null) AuroraBackground(Modifier.fillMaxSize()) {} else Shell(activity, vm, settings, ads)
         }
