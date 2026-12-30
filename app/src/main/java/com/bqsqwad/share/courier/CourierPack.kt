@@ -174,7 +174,7 @@ object CourierPack {
 
     private fun nonce(prefix: ByteArray, index: Int) = ByteBuffer.allocate(12).put(prefix).putInt(index).array()
 
-    private class ChunkedSealer(private val out: OutputStream, passcode: String) : OutputStream() {
+    internal class ChunkedSealer(private val out: OutputStream, passcode: String) : OutputStream() {
         private val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         private val prefix = ByteArray(8).also { SecureRandom().nextBytes(it) }
         private val header: ByteArray
@@ -207,7 +207,7 @@ object CourierPack {
         override fun close() { flushChunk(true); data.flush(); out.close() }
     }
 
-    private class ChunkedOpener(input: InputStream, passcode: String) : InputStream() {
+    internal class ChunkedOpener(input: InputStream, passcode: String) : InputStream() {
         private val data = DataInputStream(input)
         private val header: ByteArray
         private val prefix: ByteArray
