@@ -25,6 +25,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var ads: AdManager
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleOpenRequest(intent)
         enableEdgeToEdge()
         WindowInsetsControllerCompat(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -69,6 +70,17 @@ class MainActivity : FragmentActivity() {
                 )
             }
             ShareAppRoot(activity = this, vm = vm, settings = settings, ads = ads)
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleOpenRequest(intent)
+    }
+
+    private fun handleOpenRequest(intent: android.content.Intent?) {
+        intent?.getStringExtra(com.bqsqwad.share.transfer.TransferService.EXTRA_OPEN)?.let {
+            com.bqsqwad.share.transfer.TransferService.openRequests.value = it
         }
     }
 

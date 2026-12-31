@@ -7,6 +7,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
 import java.io.File
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.clip
+import com.bqsqwad.share.design.Bq
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -136,6 +145,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
     var searchText by remember { mutableStateOf(externalSearchQuery.orEmpty()) }
     LaunchedEffect(externalSearchQuery) { if (externalSearchQuery != null) searchText = externalSearchQuery }
     var sortBySize by remember { mutableStateOf(false) }
+    var showSystemApps by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val requestMedia = rememberMediaPermissionRequest(tab) { refresh++ }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -261,7 +271,7 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
         if (tab == "Apps") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 Text(
-                    if (selected.isEmpty()) "Hold an app to select it. Then tap other apps to add them."
+                    if (selected.isEmpty()) "Tap apps to select them. Hold an app to see its details."
                     else "Tap more apps to select them, then choose Send below.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp),
@@ -336,76 +346,25 @@ fun FilesBrowser(nav: NavHostController, vm: ShareViewModel, initialTab: String 
                 if (tab == "Apps") {
                     val installedApps = visibleApps.filterNot { it.isSystem }
                     val systemAppItems = visibleApps.filter { it.isSystem }
-                    items(installedApps, key = { "installed:${it.packageName}" }) { app ->
-                        val isSelected = selected.containsKey(app.packageName)
-                        val appIcon = remember(app.packageName) {
-                            runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
-                        }
-                        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).combinedClickable(
-                            onClick = {
-                                val appFiles = app.apkPaths.map(::File)
-                                val appSize = app.apkPaths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) }
-                                if (selected.isNotEmpty()) selectLocal(app.packageName, appFiles, appSize)
-                                else appInfo = app
-                            },
-                            onLongClick = {
-                                if (!isSelected) selectLocal(
-                                    app.packageName,
-                                    app.apkPaths.map(::File),
-                                    app.apkPaths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) },
-                                )
-                            },
-                        )) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (appIcon != null) Image(appIcon, contentDescription = app.label, modifier = Modifier.size(48.dp))
-                                else Icon(Icons.Filled.Apps, contentDescription = "App icon", modifier = Modifier.size(48.dp))
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(app.label, style = MaterialTheme.typography.titleSmall)
-                                    Text(app.packageName, style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (isSelected) Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                            }
-                        }
+                    val appSize: (ShareAppItem) -> Long = { app -> app.apkPaths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) } }
+                    val toggleApp: (ShareAppItem) -> Unit = { app -> selectLocal(app.packageName, app.apkPaths.map(::File), appSize(app)) }
+                    items(installedApps.chunked(4), key = { row -> "installed:" + row.first().packageName }) { row ->
+                        AppGridRow(row, selected.keys, appSize, onTap = toggleApp, onHold = { appInfo = it })
                     }
                     if (systemAppItems.isNotEmpty()) {
                         item(key = "system-apps-subheading") {
-                            Text(
-                                "System Apps",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 18.dp, bottom = 6.dp),
-                            )
-                        }
-                    }
-                    items(systemAppItems, key = { "system:${it.packageName}" }) { app ->
-                        val isSelected = selected.containsKey(app.packageName)
-                        val appIcon = remember(app.packageName) {
-                            runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap().asImageBitmap() }.getOrNull()
-                        }
-                        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).combinedClickable(
-                            onClick = {
-                                val appFiles = app.apkPaths.map(::File)
-                                val appSize = app.apkPaths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) }
-                                if (selected.isNotEmpty()) selectLocal(app.packageName, appFiles, appSize)
-                                else appInfo = app
-                            },
-                            onLongClick = {
-                                if (!isSelected) selectLocal(
-                                    app.packageName,
-                                    app.apkPaths.map(::File),
-                                    app.apkPaths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) },
-                                )
-                            },
-                        )) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (appIcon != null) Image(appIcon, contentDescription = app.label, modifier = Modifier.size(48.dp))
-                                else Icon(Icons.Filled.Apps, contentDescription = "App icon", modifier = Modifier.size(48.dp))
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(app.label, style = MaterialTheme.typography.titleSmall)
-                                    Text(app.packageName, style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (isSelected) Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showSystemApps = !showSystemApps }
+                                    .padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("System apps (${systemAppItems.size})", style = MaterialTheme.typography.titleMedium, color = Bq.Text, modifier = Modifier.weight(1f))
+                                Text(if (showSystemApps) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = Bq.Cyan)
                             }
                         }
+                    }
+                    if (showSystemApps) items(systemAppItems.chunked(4), key = { row -> "system:" + row.first().packageName }) { row ->
+                        AppGridRow(row, selected.keys, appSize, onTap = toggleApp, onHold = { appInfo = it })
                     }
                     if (visibleApps.isEmpty()) item { Text(if (searchText.isBlank()) "No apps found." else "No matching apps.", Modifier.padding(16.dp)) }
                 } else if (tab == "Received" || tab == "Sent") {
@@ -752,5 +711,51 @@ internal fun openReceivedFile(context: Context, item: TransferEntity) {
         context.startActivity(Intent.createChooser(intent, "Open with"))
     }.onFailure {
         Toast.makeText(context, "No compatible app could open this file.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+
+/** Xender-style app grid row: four icons with name and size; tap selects, hold shows details. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppGridRow(
+    row: List<ShareAppItem>,
+    selectedKeys: Set<String>,
+    sizeOf: (ShareAppItem) -> Long,
+    onTap: (ShareAppItem) -> Unit,
+    onHold: (ShareAppItem) -> Unit,
+) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        row.forEach { app ->
+            val isSelected = app.packageName in selectedKeys
+            val icon = remember(app.packageName) {
+                runCatching { context.packageManager.getApplicationIcon(app.packageName).toBitmap(144, 144).asImageBitmap() }.getOrNull()
+            }
+            val size = remember(app.packageName) { sizeOf(app) }
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) Bq.Blue.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .combinedClickable(onClick = { onTap(app) }, onLongClick = { onHold(app) })
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                        if (icon != null) Image(icon, contentDescription = app.label, modifier = Modifier.fillMaxSize())
+                        else Icon(Icons.Filled.Apps, contentDescription = app.label, tint = Bq.Muted, modifier = Modifier.size(40.dp))
+                    }
+                    if (isSelected) {
+                        Box(Modifier.offset(x = 6.dp, y = (-6).dp).size(22.dp).clip(CircleShape).background(Bq.Blue), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(app.label, style = MaterialTheme.typography.labelMedium, color = Bq.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(MediaRepository.formatBytes(size), style = MaterialTheme.typography.labelSmall, color = Bq.Muted, maxLines = 1)
+            }
+        }
+        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }

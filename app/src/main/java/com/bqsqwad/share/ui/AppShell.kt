@@ -102,6 +102,13 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
 @Composable
 private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings, ads: AdManager) {
     val nav = rememberNavController()
+    val openRequest by com.bqsqwad.share.transfer.TransferService.openRequests.collectAsState()
+    LaunchedEffect(openRequest) {
+        if (openRequest == com.bqsqwad.share.transfer.TransferService.OPEN_TRANSFERS) {
+            runCatching { nav.navigate(Routes.TRANSFERS) { launchSingleTop = true } }
+            com.bqsqwad.share.transfer.TransferService.openRequests.value = null
+        }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val canRequestAds by ads.canRequestAdsState.collectAsState()
