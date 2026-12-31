@@ -109,7 +109,7 @@ class ShareViewModel @Inject constructor(
         SharingStarted.Eagerly,
         UserSettings(
             ageConfirmed = false,
-            themeMode = "light",
+            themeMode = "dark",
             accent = "royal",
             haptics = true,
             reduceMotion = false,

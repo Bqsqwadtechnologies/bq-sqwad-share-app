@@ -18,8 +18,8 @@ extensions.configure<ApplicationExtension> {
         minSdk = 26
         // Do not raise to 37 without adding and requesting ACCESS_LOCAL_NETWORK (Android 17 local-network protection), or phone-to-phone sockets will be blocked.
         targetSdk = 36
-        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "1.1.0"
+        versionCode = (System.getenv("VERSION_CODE") ?: "3").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -54,6 +54,10 @@ extensions.configure<ApplicationExtension> {
         }
         debug {
             isMinifyEnabled = false
+            // Debug builds install as a separate app ("BQ Share Debug") so they never
+            // block the signed release build with a signature conflict.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
     }
 
