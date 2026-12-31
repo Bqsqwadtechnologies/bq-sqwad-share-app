@@ -18,8 +18,8 @@ extensions.configure<ApplicationExtension> {
         minSdk = 26
         // Do not raise to 37 without adding and requesting ACCESS_LOCAL_NETWORK (Android 17 local-network protection), or phone-to-phone sockets will be blocked.
         targetSdk = 36
-        versionCode = (System.getenv("VERSION_CODE") ?: "3").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "1.2.0"
+        versionCode = (System.getenv("VERSION_CODE")?.takeIf { it.isNotBlank() } ?: "4").toInt()
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

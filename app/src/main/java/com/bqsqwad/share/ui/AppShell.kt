@@ -227,7 +227,7 @@ private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings
                     composable(Routes.DEBUG) { Wrapped(nav, "Ad diagnostics", null) { Debug(ads) } }
                 }
             }
-            GlobalMusicBar()
+            MiniPlayerBar(onSend = { uri -> vm.queueFiles(listOf(uri), autoSend = true); nav.go(Routes.SEND) })
             if (bannerUnit != null && inlineAds) BannerSlot(enabled = true, adUnitId = bannerUnit)
             AnimatedVisibility(showTabs, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 TabBar(route, activeCount) { target -> if (target != route) nav.goTab(target) }

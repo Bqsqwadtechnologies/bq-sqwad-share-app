@@ -16,6 +16,8 @@ data class ShareMediaItem(
     val uri: Uri,
     val category: String,
     val durationMs: Long = 0L,
+    /** Song artist from the media library; blank when unknown or not audio. */
+    val artist: String = "",
 )
 
 object MediaRepository {
@@ -66,9 +68,11 @@ object MediaRepository {
             else -> return emptyList()
         }
 
+        val isMusic = category.equals("music", ignoreCase = true)
+        val columns = if (isMusic) projection + MediaStore.Audio.AudioColumns.ARTIST else projection
         val result = mutableListOf<ShareMediaItem>()
         val cursorResult = runCatching {
-            resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")
+            resolver.query(collection, columns, selection, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")
         }.getOrNull()
         cursorResult?.use { cursor ->
             val idColumn = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
@@ -76,6 +80,7 @@ object MediaRepository {
             val mimeColumn = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
             val sizeColumn = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
             val durationColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
+            val artistColumn = if (isMusic) cursor.getColumnIndex(MediaStore.Audio.AudioColumns.ARTIST) else -1
             if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0 || sizeColumn < 0) return@use
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
@@ -83,8 +88,9 @@ object MediaRepository {
                 val mime = cursor.getString(mimeColumn) ?: "application/octet-stream"
                 val size = cursor.getLong(sizeColumn).coerceAtLeast(0L)
                 val duration = if (durationColumn >= 0) cursor.getLong(durationColumn).coerceAtLeast(0L) else 0L
+                val artist = if (artistColumn >= 0) cursor.getString(artistColumn).orEmpty().takeUnless { it == MediaStore.UNKNOWN_STRING }.orEmpty() else ""
                 val uri = Uri.withAppendedPath(collection, id.toString())
-                result += ShareMediaItem(uri.toString(), name, mime, size, uri, category, duration)
+                result += ShareMediaItem(uri.toString(), name, mime, size, uri, category, duration, artist)
             }
         }
         return result
