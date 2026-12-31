@@ -1,5 +1,6 @@
 package com.bqsqwad.share.ads
 
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.Color as AColor
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -120,7 +121,7 @@ fun NativeSlot(enabled: Boolean, adUnitId: String, modifier: Modifier = Modifier
     val ad = nativeAd ?: return
     val shape = RoundedCornerShape(22.dp)
     AndroidView(
-        modifier = modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Color(0x1AFFFFFF)).border(1.dp, androidx.compose.ui.graphics.Color(0x24FFFFFF), shape),
+        modifier = modifier.fillMaxWidth().clip(shape).background(com.bqsqwad.share.design.Bq.Card).border(1.dp, com.bqsqwad.share.design.Bq.Stroke, shape),
         factory = { ctx -> buildNativeView(ctx, large) },
         update = { view -> bind(view, ad) },
     )
@@ -139,8 +140,8 @@ private fun bind(view: NativeAdView, ad: NativeAd) {
 private fun dp(ctx: android.content.Context, v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
 private fun buildNativeView(ctx: android.content.Context, large: Boolean): NativeAdView {
-    val textColor = AColor.parseColor("#F3F6FF")
-    val muted = AColor.parseColor("#A3ADCC")
+    val textColor = com.bqsqwad.share.design.Bq.Text.toArgb()
+    val muted = com.bqsqwad.share.design.Bq.Muted.toArgb()
     return NativeAdView(ctx).apply {
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 14)) }
         val header = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

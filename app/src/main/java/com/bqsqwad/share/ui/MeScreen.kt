@@ -68,7 +68,7 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     PageScaffold("Me", "Your sharing, your settings") {
-        GlassCard(Modifier.fillMaxWidth(), corner = 28.dp, brush = Brush.linearGradient(listOf(Color(0xFF1A2A6C), Color(0xFF0E1838)))) {
+        GlassCard(Modifier.fillMaxWidth(), corner = 28.dp, brush = Bq.Hero) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandLogo(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)), "BQ Sqwad Share")
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -102,6 +102,13 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
                 GradientButton("Unlock Pro tools", Modifier.weight(1f), brush = Bq.Warm, icon = Icons.Rounded.WorkspacePremium, height = 46.dp) {
                     ads.showPremiumRewarded(activity, onReward = { vm.premiumDay(); context.toast("Share to PC and Phone Clone unlocked for 24 hours.") }, onUnavailable = { context.toast("No video ready yet. Try again in a moment.") })
                 }
+            }
+        }
+
+        SectionTitle("Appearance")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("dark" to "Dark", "light" to "Light", "system" to "Match phone").forEach { (id, label) ->
+                Chip(label, (s.themeMode.takeIf { it in setOf("dark", "light", "system") } ?: "dark") == id) { vm.theme(id) }
             }
         }
 

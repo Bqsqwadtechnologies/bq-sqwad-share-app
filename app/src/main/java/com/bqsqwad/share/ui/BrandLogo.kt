@@ -10,7 +10,7 @@ import com.bqsqwad.share.R
 @Composable
 fun BrandLogo(modifier: Modifier = Modifier, contentDescription: String? = null) {
     Image(
-        painter = painterResource(R.drawable.brand_logo),
+        painter = painterResource(R.drawable.brand_mark),
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = ContentScale.Fit,

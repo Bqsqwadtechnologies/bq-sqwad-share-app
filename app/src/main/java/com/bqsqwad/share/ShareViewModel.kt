@@ -109,7 +109,7 @@ class ShareViewModel @Inject constructor(
         SharingStarted.Eagerly,
         UserSettings(
             ageConfirmed = false,
-            themeMode = "light",
+            themeMode = "dark",
             accent = "royal",
             haptics = true,
             reduceMotion = false,
@@ -1095,11 +1095,13 @@ class ShareViewModel @Inject constructor(
             runCatching {
                 TransferService.update(
                     context,
-                    if (succeeded) "Transfer completed successfully" else "Transfer stopped",
+                    if (succeeded) "Your files are ready. Tap to open Transfers."
+                    else "A transfer didn't finish. Open Transfers to resume or retry it.",
                     0L,
                     0L,
                     complete = true,
-                    showCompletionNotification = succeeded && settingsState.value.notifications,
+                    showCompletionNotification = settingsState.value.notifications,
+                    success = succeeded,
                 )
             }
         }

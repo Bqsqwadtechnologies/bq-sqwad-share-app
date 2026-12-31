@@ -97,7 +97,7 @@ fun HomeScreen(nav: NavHostController, vm: ShareViewModel, @Suppress("UNUSED_PAR
         // Hero
         GlassCard(
             Modifier.fillMaxWidth(), corner = 30.dp, padding = 22.dp,
-            brush = Brush.linearGradient(listOf(Color(0xFF13245C), Color(0xFF0B1A47), Color(0xFF0A2B4D))),
+            brush = Bq.Hero,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(if (connected) Bq.Mint else Bq.Cyan))

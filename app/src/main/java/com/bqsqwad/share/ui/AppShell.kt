@@ -82,7 +82,17 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
         }
     }
-    ShareTheme(dark = true, accent = settings?.accent ?: "royal") {
+    val dark = com.bqsqwad.share.design.resolveDark(settings?.themeMode)
+    androidx.compose.runtime.SideEffect {
+        runCatching {
+            androidx.core.view.WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+            activity.window.decorView.setBackgroundColor(if (dark) 0xFF050A1A.toInt() else 0xFFF3F6FC.toInt())
+        }
+    }
+    ShareTheme(dark = dark, accent = settings?.accent ?: "royal") {
         CompositionLocalProvider(LocalHapticFeedback provides haptics) {
             if (settings == null) AuroraBackground(Modifier.fillMaxSize()) {} else Shell(activity, vm, settings, ads)
         }
@@ -92,6 +102,13 @@ fun ShareAppRoot(activity: Activity, vm: ShareViewModel, settings: UserSettings?
 @Composable
 private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings, ads: AdManager) {
     val nav = rememberNavController()
+    val openRequest by com.bqsqwad.share.transfer.TransferService.openRequests.collectAsState()
+    LaunchedEffect(openRequest) {
+        if (openRequest == com.bqsqwad.share.transfer.TransferService.OPEN_TRANSFERS) {
+            runCatching { nav.navigate(Routes.TRANSFERS) { launchSingleTop = true } }
+            com.bqsqwad.share.transfer.TransferService.openRequests.value = null
+        }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val canRequestAds by ads.canRequestAdsState.collectAsState()

@@ -52,15 +52,15 @@ fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
     Box(
         modifier.fillMaxSize().background(Bq.Bg).drawBehind {
             drawCircle(
-                Brush.radialGradient(listOf(Bq.Blue.copy(alpha = 0.30f), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.05f), radius = size.width * 0.95f),
+                Brush.radialGradient(listOf(Bq.Blue.copy(alpha = 0.30f * Bq.palette.glowAlpha), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.05f), radius = size.width * 0.95f),
                 radius = size.width * 0.95f, center = Offset(size.width * 0.1f, size.height * 0.05f),
             )
             drawCircle(
-                Brush.radialGradient(listOf(Bq.Cyan.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.95f, size.height * 0.45f), radius = size.width * 0.8f),
+                Brush.radialGradient(listOf(Bq.Cyan.copy(alpha = 0.16f * Bq.palette.glowAlpha), Color.Transparent), center = Offset(size.width * 0.95f, size.height * 0.45f), radius = size.width * 0.8f),
                 radius = size.width * 0.8f, center = Offset(size.width * 0.95f, size.height * 0.45f),
             )
             drawCircle(
-                Brush.radialGradient(listOf(Bq.Violet.copy(alpha = 0.14f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.95f), radius = size.width * 0.8f),
+                Brush.radialGradient(listOf(Bq.Violet.copy(alpha = 0.14f * Bq.palette.glowAlpha), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.95f), radius = size.width * 0.8f),
                 radius = size.width * 0.8f, center = Offset(size.width * 0.2f, size.height * 0.95f),
             )
         },
@@ -174,7 +174,7 @@ fun ToolTile(title: String, subtitle: String?, icon: ImageVector, brush: Brush, 
             IconBubble(icon, brush, 42.dp, 21.dp)
             Spacer(Modifier.weight(1f))
             if (badge != null) Text(
-                badge, style = MaterialTheme.typography.labelSmall, color = Bq.Bg,
+                badge, style = MaterialTheme.typography.labelSmall, color = Bq.OnAccent,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Bq.Yellow).padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }

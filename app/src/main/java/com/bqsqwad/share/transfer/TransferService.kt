@@ -56,13 +56,12 @@ class TransferService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(Color.rgb(10, 77, 255))
-            .setColorized(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,
                     42,
-                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    openTransfersIntent(this),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
@@ -113,6 +112,58 @@ class TransferService : Service() {
 
     companion object {
         const val CHANNEL = "transfers"
+        const val DONE_CHANNEL = "transfer_results"
+        const val EXTRA_OPEN = "open_route"
+        const val OPEN_TRANSFERS = "transfers"
+        /** Set when the user taps a transfer notification; the app shell opens the Transfers tab. */
+        val openRequests = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        private val resultIds = java.util.concurrent.atomic.AtomicInteger(1000)
+
+        fun openTransfersIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA_OPEN, OPEN_TRANSFERS)
+
+        /**
+         * Posts the finished/stopped result as its own notification on an audible channel,
+         * so it is not hidden by the silent progress channel and survives the service stopping.
+         */
+        private fun postResult(context: Context, success: Boolean, text: String) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(
+                    NotificationChannel(DONE_CHANNEL, context.getString(R.string.channel_results), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = context.getString(R.string.channel_results_desc)
+                    },
+                )
+            }
+            val open = PendingIntent.getActivity(
+                context, 43, openTransfersIntent(context),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val largeIcon = runCatching {
+                BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo, BitmapFactory.Options().apply { inSampleSize = 2 })
+            }.getOrNull()
+            val title = context.getString(if (success) R.string.notif_result_done else R.string.notif_result_stopped)
+            val n = NotificationCompat.Builder(context, DONE_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_notify)
+                .setColor(Color.rgb(31, 79, 255))
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setCategory(if (success) NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_ERROR)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .addAction(0, context.getString(R.string.notif_open_transfers), open)
+                .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
+                .build()
+            runCatching { manager.notify(resultIds.incrementAndGet(), n) }
+        }
+
         const val TIPS = "tips"
         private const val NOTIFICATION_ID = 42
         private const val EXTRA_TITLE = "title"
@@ -131,7 +182,16 @@ class TransferService : Service() {
             complete: Boolean = false,
             showCompletionNotification: Boolean = true,
             keepAwake: Boolean = false,
+            success: Boolean = true,
         ) {
+            if (complete) {
+                // Finishing never needs a foreground-service start (Android may refuse one from
+                // the background). Stop the progress service and post the result directly.
+                runCatching { context.stopService(Intent(context, TransferService::class.java)) }
+                runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
+                if (showCompletionNotification) runCatching { postResult(context, success, text) }
+                return
+            }
             val safeTotal = total.coerceAtLeast(0L)
             val max = if (safeTotal > Int.MAX_VALUE) 1000 else safeTotal.toInt()
             val progress = if (safeTotal <= 0L) 0 else if (safeTotal > Int.MAX_VALUE) {

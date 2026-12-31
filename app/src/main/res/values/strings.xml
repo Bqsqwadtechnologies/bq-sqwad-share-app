@@ -61,6 +61,11 @@
     <string name="channel_tips">Tips</string>
     <string name="channel_status">Transfers</string>
     <string name="notif_done">Transfer finished</string>
+    <string name="channel_results">Finished transfers</string>
+    <string name="channel_results_desc">Tells you when files finish sending or receiving, or if a transfer stops.</string>
+    <string name="notif_result_done">Transfer complete</string>
+    <string name="notif_result_stopped">Transfer stopped</string>
+    <string name="notif_open_transfers">Open Transfers</string>
     <string name="pin_label">PIN</string>
     <string name="manual_code">6-digit code</string>
     <string name="scan_qr">Scan QR</string>
