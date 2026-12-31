@@ -1,48 +1,147 @@
-
 #!/usr/bin/env python3
-"""Build Android app brand assets from branding/app-identity/app-icon.png."""
+"""Generate BQ Sqwad Share icon resources from one geometric source.
+
+Outputs Android VectorDrawables (adaptive launcher icon foreground/background,
+themed-icon monochrome layer, notification icon, in-app brand mark) and the
+matching SVG files in branding/source. PNG exports (Play Store 512 px and the
+notification large icon) are rendered from those SVGs: run with --png to
+re-render them (needs `pip install playwright && playwright install chromium`).
+"""
+import math, sys
 from pathlib import Path
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "branding" / "app-identity" / "app-icon.png"
+RES = ROOT / "app" / "src" / "main" / "res"
+SRC = ROOT / "branding" / "source"
 
-def silhouette(im: Image.Image, size: int) -> Image.Image:
-    im = im.resize((size, size), Image.Resampling.LANCZOS)
-    px = im.load()
-    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    op = out.load()
-    for y in range(size):
-        for x in range(size):
-            r, g, b, a = px[x, y]
-            if a < 40:
-                continue
-            lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-            if lum > 70:
-                op[x, y] = (255, 255, 255, min(255, a))
-    return out
+SCALE, CX, CY = 0.8, 54.0, 54.0
+def tx(p): return (CX + (p[0] - CX) * SCALE, CY + (p[1] - CY) * SCALE + 1.0)
+TIP, LEFT, CREASE, BOTTOM, INNER = map(tx, [(79, 29), (27, 51), (49, 59), (57, 81), (53, 66)])
+OC, ORX, ORY, OROT, OW = tx((53, 60)), 33 * SCALE, 12 * SCALE, -24.0, 4.4 * SCALE
 
-def main() -> None:
-    if not SRC.exists():
-        raise SystemExit(f"Missing {SRC}")
-    src = Image.open(SRC).convert("RGBA")
-    src.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / "branding" / "app-identity" / "play_store_512.png")
-    nodpi = ROOT / "app" / "src" / "main" / "res" / "drawable-nodpi"
-    nodpi.mkdir(parents=True, exist_ok=True)
-    src.resize((512, 512), Image.Resampling.LANCZOS).save(nodpi / "brand_logo.png")
-    for d, s in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
-        folder = ROOT / "app" / "src" / "main" / "res" / f"mipmap-{d}"
-        folder.mkdir(parents=True, exist_ok=True)
-        src.resize((s, s), Image.Resampling.LANCZOS).save(folder / "ic_launcher.png")
-        src.resize((s, s), Image.Resampling.LANCZOS).save(folder / "ic_launcher_round.png")
-        fs = int(s * 108 / 48)
-        src.resize((fs, fs), Image.Resampling.LANCZOS).save(folder / "ic_launcher_foreground.png")
-    for d, s in {"mdpi": 24, "hdpi": 36, "xhdpi": 48, "xxhdpi": 72, "xxxhdpi": 96}.items():
-        folder = ROOT / "app" / "src" / "main" / "res" / f"drawable-{d}"
-        folder.mkdir(parents=True, exist_ok=True)
-        silhouette(src, s).save(folder / "ic_stat_notify.png")
-        silhouette(src, s * 2).save(folder / "ic_launcher_monochrome.png")
-    print("Branding generated from", SRC)
+def f(v): return f"{v:.2f}".rstrip("0").rstrip(".")
+def poly(*pts): return "M" + " L".join(f"{f(x)},{f(y)}" for x, y in pts) + " Z"
+def arc(a0, a1, n=48):
+    pts = []
+    r = math.radians(OROT)
+    for i in range(n + 1):
+        t = math.radians(a0 + (a1 - a0) * i / n)
+        x, y = ORX * math.cos(t), ORY * math.sin(t)
+        pts.append((OC[0] + x * math.cos(r) - y * math.sin(r), OC[1] + x * math.sin(r) + y * math.cos(r)))
+    return "M" + " L".join(f"{f(x)},{f(y)}" for x, y in pts)
+DOT = (OC[0] + ORX * math.cos(math.radians(OROT)) * 0.98, OC[1] + ORX * math.sin(math.radians(OROT)) * 0.98)
+DOT_R = 3.4 * SCALE
+def circle(c, r): return f"M{f(c[0]-r)},{f(c[1])} a{f(r)},{f(r)} 0 1,0 {f(2*r)},0 a{f(r)},{f(r)} 0 1,0 {f(-2*r)},0 Z"
+
+PLANE_A = poly(TIP, LEFT, CREASE)
+PLANE_B = poly(TIP, CREASE, BOTTOM)
+PLANE_C = poly(CREASE, INNER, BOTTOM)
+ORBIT_BACK = arc(180, 360)
+ORBIT_FRONT = arc(0, 180)
+DOT_PATH = circle(DOT, DOT_R)
+
+WHITE, SHADE, RING = "#FFFFFF", "#C4D9FF", "#7EF0FF"
+G0, G1, G2 = "#0A1A66", "#1F4FFF", "#14C8FF"
+
+def layers(mono=False, white=WHITE):
+    shade, ring = (white, white) if mono else (SHADE, RING)
+    return [
+        ("stroke", ORBIT_BACK, ring, 1.0 if mono else 0.55),
+        ("fill", PLANE_A, white, 1.0),
+        ("fill", PLANE_B, shade, 0.62 if mono else 1.0),
+        ("fill", PLANE_C, white, 1.0 if mono else 0.55),
+        ("stroke", ORBIT_FRONT, ring, 1.0),
+        ("fill", DOT_PATH, white, 1.0),
+    ]
+
+def vd_paths(items):
+    out = []
+    for kind, d, color, a in items:
+        if kind == "fill":
+            out.append(f'    <path android:pathData="{d}" android:fillColor="{color}" android:fillAlpha="{a}" />')
+        else:
+            out.append(f'    <path android:pathData="{d}" android:strokeColor="{color}" android:strokeAlpha="{a}" android:strokeWidth="{f(OW)}" android:strokeLineCap="round" android:fillColor="#00000000" />')
+    return "\n".join(out)
+
+GRADIENT = f'''<aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="108" android:endX="108" android:endY="0">
+                <item android:offset="0" android:color="{G0}" />
+                <item android:offset="0.55" android:color="{G1}" />
+                <item android:offset="1" android:color="{G2}" />
+            </gradient>
+        </aapt:attr>'''
+GLOW = '''<aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="84" android:centerY="20" android:gradientRadius="66">
+                <item android:offset="0" android:color="#40FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>'''
+
+def vector(body, size=108, vp=108, aapt=False):
+    ns = ' xmlns:aapt="http://schemas.android.com/aapt"' if aapt else ""
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated by scripts/generate_branding.py. Do not edit by hand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"{ns}
+    android:width="{size}dp" android:height="{size}dp"
+    android:viewportWidth="{vp}" android:viewportHeight="{vp}">
+{body}
+</vector>
+'''
+
+def bg_paths(rounded=False):
+    shape = "M0,0 H108 V108 H0 Z" if not rounded else "M24,0 H84 A24,24 0 0 1 108,24 V84 A24,24 0 0 1 84,108 H24 A24,24 0 0 1 0,84 V24 A24,24 0 0 1 24,0 Z"
+    return f'''    <path android:pathData="{shape}">
+        {GRADIENT}
+    </path>
+    <path android:pathData="{shape}">
+        {GLOW}
+    </path>'''
+
+def svg(items, background=True, rounded=False, vb="0 0 108 108", size=108):
+    defs = f'''<defs><linearGradient id="g" x1="0" y1="108" x2="108" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{G0}"/><stop offset="0.55" stop-color="{G1}"/><stop offset="1" stop-color="{G2}"/></linearGradient>
+<radialGradient id="h" cx="84" cy="20" r="66" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.25"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs>'''
+    rx = ' rx="24"' if rounded else ""
+    bg = f'<rect width="108" height="108"{rx} fill="url(#g)"/><rect width="108" height="108"{rx} fill="url(#h)"/>' if background else ""
+    body = []
+    for kind, d, color, a in items:
+        if kind == "fill": body.append(f'<path d="{d}" fill="{color}" fill-opacity="{a}"/>')
+        else: body.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-opacity="{a}" stroke-width="{f(OW)}" stroke-linecap="round"/>')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{size}" height="{size}">{defs}{bg}{"".join(body)}</svg>'
+
+def notification_items():
+    # Notification icons are a flat white silhouette; skip the faint back orbit.
+    return [(k, d, "#FFFFFF", a) for k, d, _, a in layers(mono=True) if d != ORBIT_BACK]
+
+def main():
+    dr = RES / "drawable"; dr.mkdir(parents=True, exist_ok=True)
+    (dr / "ic_launcher_background.xml").write_text(vector(bg_paths(), aapt=True))
+    (dr / "ic_launcher_foreground.xml").write_text(vector(vd_paths(layers())))
+    (dr / "ic_launcher_monochrome.xml").write_text(vector(vd_paths(layers(mono=True))))
+    nb = vd_paths(notification_items())
+    (dr / "ic_stat_notify.xml").write_text(vector(f'    <group android:translateX="-22" android:translateY="-22">\n{nb}\n    </group>', size=24, vp=64))
+    (dr / "brand_mark.xml").write_text(vector(bg_paths(rounded=True) + "\n" + vd_paths(layers()), size=96, aapt=True))
+    SRC.mkdir(parents=True, exist_ok=True)
+    (SRC / "icon_full.svg").write_text(svg(layers(), size=512))
+    (SRC / "icon_rounded.svg").write_text(svg(layers(), rounded=True, size=512))
+    (SRC / "icon_foreground.svg").write_text(svg(layers(), background=False, size=512))
+    (SRC / "icon_monochrome.svg").write_text(svg(layers(mono=True), background=False, size=512))
+    print("Vector branding generated in", dr)
+    if "--png" in sys.argv:
+        from playwright.sync_api import sync_playwright
+        jobs = [
+            (svg(layers(), size=512), ROOT / "branding" / "logo" / "play_store_512.png"),
+            (svg(layers(), rounded=True, size=1024), ROOT / "branding" / "logo" / "logo.png"),
+            (svg(layers(), rounded=True, size=1024), ROOT / "branding" / "app-identity" / "app-icon.png"),
+            (svg(layers(), rounded=True, size=256), RES / "drawable-nodpi" / "brand_logo.png"),
+        ]
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page()
+            for s, out in jobs:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                pg.set_content(f'<html><body style="margin:0">{s}</body></html>')
+                pg.locator("svg").screenshot(path=str(out), omit_background=True)
+            b.close()
+        print("PNG exports rendered")
 
 if __name__ == "__main__":
     main()
