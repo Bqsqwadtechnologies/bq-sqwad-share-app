@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Info
@@ -60,14 +59,13 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
     val peers by vm.connectedPeerIds.collectAsState()
     val privacyRequired by ads.privacyOptionsRequired.collectAsState()
     val now = System.currentTimeMillis()
-    val adFreeLeft = (s.adFreeUntil - now).coerceAtLeast(0)
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         vm.notif(granted); if (!granted) context.toast("Allow notifications in Android settings to get completion alerts.", true)
     }
     val hasNotif = android.os.Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    PageScaffold("Me", "Your sharing, your settings") {
+    PageScaffold("Me", "Your sharing, your settings", nativeUnit = com.bqsqwad.share.ads.AdUnits.HISTORY_NATIVE) {
         GlassCard(Modifier.fillMaxWidth(), corner = 28.dp, brush = Bq.Hero) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandLogo(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)), "BQ Sqwad Share")
@@ -88,27 +86,18 @@ fun MeScreen(nav: NavHostController, vm: ShareViewModel, ads: AdManager, activit
             }
         }
 
-        // Rewarded ads: always opt-in.
+        // Rewarded video: optional, unlocks Pro tools for 24 hours.
+        val proLeft = (s.premiumUntil - now).coerceAtLeast(0)
         GlassCard(Modifier.fillMaxWidth()) {
             ListRow(
-                if (adFreeLeft > 0) "Ad-free for ${adFreeLeft / 3_600_000}h ${(adFreeLeft % 3_600_000) / 60_000}m" else "Go ad-free for 24 hours",
-                "Watch one short video. Optional, any time.", Icons.Rounded.Block, Bq.Success,
+                if (proLeft > 0) "Pro tools on for ${proLeft / 3_600_000}h ${(proLeft % 3_600_000) / 60_000}m" else "Unlock Pro tools free",
+                "Share to PC and Phone Clone for 24 hours. Watch one short video.", Icons.Rounded.WorkspacePremium, Bq.Warm,
             )
             Spacer(Modifier.height(8.dp))
-            ButtonRow {
-                GradientButton("Remove ads", Modifier.weight(1f), brush = Bq.Success, height = 46.dp) {
-                    ads.showAdFreeRewarded(activity, onReward = { vm.rewardAdFreeProgress(); context.toast("Enjoy 24 hours without ads.") }, onUnavailable = { context.toast("No video ready yet. Try again in a moment.") })
-                }
-                GradientButton("Unlock Pro tools", Modifier.weight(1f), brush = Bq.Warm, icon = Icons.Rounded.WorkspacePremium, height = 46.dp) {
+            if (proLeft == 0L) ButtonRow {
+                GradientButton("Watch & unlock", Modifier.weight(1f), brush = Bq.Warm, icon = Icons.Rounded.WorkspacePremium, height = 46.dp) {
                     ads.showPremiumRewarded(activity, onReward = { vm.premiumDay(); context.toast("Share to PC and Phone Clone unlocked for 24 hours.") }, onUnavailable = { context.toast("No video ready yet. Try again in a moment.") })
                 }
-            }
-        }
-
-        SectionTitle("Appearance")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("dark" to "Dark", "light" to "Light", "system" to "Match phone").forEach { (id, label) ->
-                Chip(label, (s.themeMode.takeIf { it in setOf("dark", "light", "system") } ?: "dark") == id) { vm.theme(id) }
             }
         }
 

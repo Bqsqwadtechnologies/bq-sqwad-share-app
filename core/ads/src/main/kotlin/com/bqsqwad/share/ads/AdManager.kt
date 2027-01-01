@@ -34,11 +34,11 @@ import kotlinx.coroutines.flow.asStateFlow
 @Singleton
 class AdManager @Inject constructor(@ApplicationContext private val context: Context) {
     companion object {
-        const val FIRST_BREAK_DELAY_MS = 45_000L
-        const val BREAK_GAP_MS = 60_000L
-        const val DONE_GAP_MS = 45_000L
-        const val APP_OPEN_AWAY_MS = 30_000L
-        const val APP_OPEN_GAP_MS = 180_000L
+        const val FIRST_BREAK_DELAY_MS = 30_000L
+        const val BREAK_GAP_MS = 45_000L
+        const val DONE_GAP_MS = 30_000L
+        const val APP_OPEN_AWAY_MS = 15_000L
+        const val APP_OPEN_GAP_MS = 120_000L
         private const val APP_OPEN_TTL_MS = 4 * 60 * 60 * 1000L
     }
 
@@ -124,14 +124,14 @@ class AdManager @Inject constructor(@ApplicationContext private val context: Con
 
     /** Pairing, scanning, active transfer, text entry or Private Vault. */
     fun setBusy(value: Boolean) { busy = value }
-    fun setAdFree(value: Boolean) { _adFree.value = value }
+    @Suppress("UNUSED_PARAMETER") fun setAdFree(value: Boolean) { _adFree.value = false } // ads always on
 
     /** Whether banners and natives may render now. */
     val inlineAllowed: Boolean get() = canRequestAds && !_adFree.value
 
     fun preload() {
         if (!canRequestAds) return
-        if (adFreeRewarded == null && !loadingAdFree) {
+        if (false && adFreeRewarded == null && !loadingAdFree) { // ad-free reward retired
             loadingAdFree = true
             RewardedAd.load(context, AdUnits.AD_FREE_REWARDED, request(), object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) { adFreeRewarded = ad; loadingAdFree = false }

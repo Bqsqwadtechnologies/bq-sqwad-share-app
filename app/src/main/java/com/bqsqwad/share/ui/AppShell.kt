@@ -35,6 +35,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -122,12 +125,12 @@ private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings
     val joinBusy by vm.joinBusy.collectAsState()
 
     val now = System.currentTimeMillis()
-    val adFree = settings.adFreeUntil > now
-    LaunchedEffect(adFree) { ads.setAdFree(adFree) }
+    LaunchedEffect(Unit) { ads.setAdFree(false) }
     val transferring = incoming > 0 || history.any { it.status in setOf("SENDING", "RECEIVING", "QUEUED") }
     val busy = route == null || route in Routes.adFree || transferring || joinBusy
     LaunchedEffect(busy) { ads.setBusy(busy) }
-    val inlineAds = canRequestAds && !adFree && !busy
+    // Banners and native ads show on every page; full-screen ads respect `busy`.
+    val inlineAds = canRequestAds
 
     // Natural-break interstitial when the user moves between main areas (capped inside AdManager).
     var lastRoute by remember { mutableStateOf<String?>(null) }
@@ -177,14 +180,16 @@ private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings
     val activeCount = history.count { it.status in setOf("SENDING", "RECEIVING", "QUEUED", "WAITING_FOR_DEVICE") }
     val showTabs = route in Routes.tabs
     val bannerUnit = when (route) {
-        Routes.HOME -> AdUnits.HOME_BANNER
-        Routes.TRANSFERS -> AdUnits.HISTORY_BANNER
-        Routes.TOOLS, Routes.ME, Routes.ABOUT -> AdUnits.MORE_BANNER
-        Routes.STORAGE, Routes.CLEANER -> AdUnits.STORAGE_BANNER
-        Routes.FILES, Routes.SEARCH, Routes.FAVORITES, Routes.TEAM -> AdUnits.HOME_BANNER
-        else -> null
+        null, Routes.DEBUG -> null
+        Routes.HOME, Routes.FILES, Routes.SEARCH, Routes.FAVORITES -> AdUnits.HOME_BANNER
+        Routes.TRANSFERS, "outgoing", "incoming" -> AdUnits.HISTORY_BANNER
+        Routes.STORAGE, Routes.CLEANER, Routes.VAULT -> AdUnits.STORAGE_BANNER
+        else -> AdUnits.MORE_BANNER
     }
+    // Hide the banner while the keyboard is open so it never sits right under a text field.
+    val keyboardOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalAdsOn provides canRequestAds) {
     AuroraBackground(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -228,11 +233,12 @@ private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings
                 }
             }
             MiniPlayerBar(onSend = { uri -> vm.queueFiles(listOf(uri), autoSend = true); nav.go(Routes.SEND) })
-            if (bannerUnit != null && inlineAds) BannerSlot(enabled = true, adUnitId = bannerUnit)
+            if (bannerUnit != null && inlineAds && !keyboardOpen) key(bannerUnit) { BannerSlot(enabled = true, adUnitId = bannerUnit) }
             AnimatedVisibility(showTabs, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 TabBar(route, activeCount) { target -> if (target != route) nav.goTab(target) }
             }
         }
+    }
     }
 }
 

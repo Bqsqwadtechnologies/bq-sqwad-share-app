@@ -80,8 +80,8 @@ object Routes {
     const val DEBUG = "debug"
 
     val tabs = listOf(HOME, FILES, TRANSFERS, TOOLS, ME)
-    /** Full-screen ads and inline ads never appear here. */
-    val adFree = setOf(SEND, RECEIVE, SCAN, COURIER, COMPUTER, CLONE, CHAT, VAULT, BLUETOOTH, CONTACTS, FOLDER, DEVICE_HUB, DEBUG)
+    /** Full-screen ads never interrupt these pages (pairing, scanning, typing, private files). Banners and native ads still show. */
+    val adFree = setOf(SEND, RECEIVE, SCAN, COURIER, COMPUTER, CHAT, VAULT, BLUETOOTH, CONTACTS, FOLDER, DEVICE_HUB, DEBUG)
 }
 
 fun Context.toast(text: String, long: Boolean = false) =
@@ -106,6 +106,7 @@ fun PageScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     scroll: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+    nativeUnit: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AuroraBackground(Modifier.fillMaxSize()) {
@@ -117,6 +118,7 @@ fun PageScaffold(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 content()
+                if (nativeUnit != null) { Spacer(Modifier.height(8.dp)); FeedAd(false, nativeUnit) }
                 if (scroll) Spacer(Modifier.height(24.dp).navigationBarsPadding())
             }
         }
@@ -131,9 +133,12 @@ fun Muted(text: String, modifier: Modifier = Modifier, center: Boolean = false) 
 fun Title(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.titleMedium, color = Bq.Text)
 
 /** Native ad in a list, with breathing room. Renders nothing when ads are off or none loaded. */
+/** True whenever consent allows ads; set once in the app shell. */
+val LocalAdsOn = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun FeedAd(enabled: Boolean, unit: String, large: Boolean = false) {
-    if (!enabled) return
+    if (!enabled && !LocalAdsOn.current) return
     NativeSlot(enabled = true, adUnitId = unit, modifier = Modifier.padding(vertical = 2.dp), large = large)
 }
 

@@ -184,7 +184,7 @@ fun SendScreen(nav: NavHostController, vm: ShareViewModel) {
         }
     }
 
-    PageScaffold("Send", if (queued > 0) "$queued item${if (queued > 1) "s" else ""} ready to go" else "Show this code to the receiver", onBack = { nav.popBackStack() }) {
+    PageScaffold("Send", if (queued > 0) "$queued item${if (queued > 1) "s" else ""} ready to go" else "Show this code to the receiver", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.APPS_NATIVE) {
         ReadinessCards(r, ConnectionRole.HOST, vm)
         when {
             secureReady -> Centered {
@@ -250,7 +250,7 @@ fun ReceiveScreen(nav: NavHostController, vm: ShareViewModel) {
     val message by vm.incomingTransferMessage.collectAsState()
     val wifiError by vm.wifiDirect.error.collectAsState()
     val ready = r.permissions && r.wifi && r.locationOk
-    PageScaffold("Receive", "Scan the sender's code to connect", onBack = { nav.popBackStack() }) {
+    PageScaffold("Receive", "Scan the sender's code to connect", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.FILES_NATIVE) {
         ReadinessCards(r, ConnectionRole.JOINER, vm)
         when {
             secureReady -> Centered {

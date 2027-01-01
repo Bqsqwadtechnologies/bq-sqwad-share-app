@@ -75,7 +75,7 @@ private fun field(value: String, onChange: (String) -> Unit, label: String, mono
 @Composable
 fun CourierScreen(nav: NavHostController, vm: ShareViewModel) {
     var mode by rememberSaveable { mutableStateOf("seal") }
-    PageScaffold("Courier Pack", "Encrypted bundles that travel any way you like", onBack = { nav.popBackStack() }) {
+    PageScaffold("Courier Pack", "Encrypted bundles that travel any way you like", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.FILES_NATIVE) {
         GlassCard(Modifier.fillMaxWidth(), padding = 14.dp) {
             ListRow("How it works", "Seal files with a passcode. Send the pack by memory card, USB drive, Bluetooth, email or any messenger. Only someone with the passcode can open it.", Icons.Rounded.Inventory2, Bq.Hot)
         }

@@ -12,7 +12,7 @@ Create the ad units below in the AdMob app for BQ Sqwad Share (com.bqsqwad.share
 | 4 | BQ Sqwad Share - Apps Native | Native Advanced | Installed-app browsing list |
 | 5 | BQ Sqwad Share - History Native | Native Advanced | History list between completed records |
 | 6 | BQ Sqwad Share - Transfer Interstitial | Interstitial | Only after a successful transfer session |
-| 7 | BQ Sqwad Share - Ad Free Rewarded | Rewarded | Optional 24-hour ad-free reward |
+| 7 | BQ Sqwad Share - Ad Free Rewarded | Rewarded | Retired (no ad-free option). Pause this unit in AdMob. |
 | 8 | BQ Sqwad Share - Premium Rewarded | Rewarded | Optional unlock flow; reward only after SDK callback |
 | 9 | BQ Sqwad Share - App Open | App Open | Returning after a long absence |
 

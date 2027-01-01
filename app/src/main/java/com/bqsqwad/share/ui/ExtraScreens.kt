@@ -78,7 +78,7 @@ import kotlinx.coroutines.launch
 fun PremiumGate(nav: NavHostController, s: UserSettings, ads: AdManager, activity: Activity, vm: ShareViewModel, feature: String, content: @Composable () -> Unit) {
     if (s.premiumUntil > System.currentTimeMillis()) { content(); return }
     val context = LocalContext.current
-    PageScaffold(feature, "Pro tool", onBack = { nav.popBackStack() }) {
+    PageScaffold(feature, "Pro tool", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.TEAM_NATIVE) {
         Centered {
             Spacer(Modifier.height(24.dp))
             IconBubble(Icons.Rounded.WorkspacePremium, Bq.Warm, 96.dp, 46.dp, 30.dp)
@@ -106,7 +106,7 @@ fun ComputerScreen(nav: NavHostController, vm: ShareViewModel) {
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris = it; message = null }
     DisposableEffect(Unit) { onDispose { vm.stopWeb() } }
-    PageScaffold("Share to PC", "Any browser on the same Wi-Fi or your hotspot", onBack = { nav.popBackStack() }) {
+    PageScaffold("Share to PC", "Any browser on the same Wi-Fi or your hotspot", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.FILES_NATIVE) {
         if (url == null) {
             GlassCard(Modifier.fillMaxWidth()) {
                 ListRow("${uris.size} file${if (uris.size == 1) "" else "s"} selected", "Downloads from the phone, uploads back to it", Icons.Rounded.Laptop, Bq.Primary)
@@ -153,7 +153,7 @@ fun ComputerScreen(nav: NavHostController, vm: ShareViewModel) {
 
 @Composable
 fun CloneScreen(nav: NavHostController) {
-    PageScaffold("Phone Clone", "Move to your new phone in three steps", onBack = { nav.popBackStack() }) {
+    PageScaffold("Phone Clone", "Move to your new phone in three steps", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.APPS_NATIVE) {
         listOf(
             Triple("1  Choose apps", "Installed apps travel as installable packages.", Icons.Rounded.Android),
             Triple("2  Choose files", "Photos, videos, music, documents and folders.", Icons.Rounded.Folder),
@@ -209,7 +209,7 @@ fun ChatScreen(nav: NavHostController, vm: ShareViewModel) {
 fun FavoritesScreen(nav: NavHostController, vm: ShareViewModel) {
     val context = LocalContext.current
     val fav by vm.favorites.collectAsState()
-    PageScaffold("Favourites", "${fav.size} starred", onBack = { nav.popBackStack() }) {
+    PageScaffold("Favourites", "${fav.size} starred", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.FAVORITES_NATIVE) {
         if (fav.isEmpty()) EmptyState(Icons.Rounded.Favorite, "No favourites yet", "Tap the heart on any transfer to keep it here.")
         fav.forEach { item ->
             GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, onClick = { if (!item.localPath.isNullOrBlank()) openReceivedFile(context, item) }) {
@@ -229,7 +229,7 @@ fun FavoritesScreen(nav: NavHostController, vm: ShareViewModel) {
 @Composable
 fun AboutScreen(nav: NavHostController) {
     val context = LocalContext.current
-    PageScaffold("About", null, onBack = { nav.popBackStack() }) {
+    PageScaffold("About", null, onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.HOME_NATIVE) {
         Centered {
             BrandLogo(Modifier.size(88.dp).clip(RoundedCornerShape(26.dp)), "BQ Sqwad Share")
             Text("BQ Sqwad Share", style = MaterialTheme.typography.headlineMedium, color = Bq.Text)
