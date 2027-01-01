@@ -46,6 +46,9 @@ object CourierPack {
     private const val TAG_BITS = 128
     const val MIN_PASSCODE = 6
 
+    /** A pack another app asked us to open (tapped in WhatsApp, Files, Gmail…). Consumed by the Courier screen. */
+    val incoming = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)
+
     class WrongPasscode : IOException("Wrong passcode, or this pack was damaged in transit.")
 
     data class Item(val name: String, val bytes: Long)
@@ -66,7 +69,7 @@ object CourierPack {
         return SecretKeySpec(raw, "AES")
     }
 
-    private fun displayName(context: Context, uri: Uri): String =
+    fun displayName(context: Context, uri: Uri): String =
         runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
@@ -204,7 +207,13 @@ object CourierPack {
             data.writeInt(ct.size); data.write(ct)
             index++; len = 0
         }
-        override fun close() { flushChunk(true); data.flush(); out.close() }
+        private var closed = false
+        /** Idempotent: ZipOutputStream closes this stream and the caller's use{} closes it again. */
+        override fun close() {
+            if (closed) return
+            closed = true
+            flushChunk(true); data.flush(); out.close()
+        }
     }
 
     internal class ChunkedOpener(input: InputStream, passcode: String) : InputStream() {

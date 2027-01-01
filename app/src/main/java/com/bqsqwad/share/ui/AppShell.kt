@@ -110,6 +110,9 @@ private fun Shell(activity: Activity, vm: ShareViewModel, settings: UserSettings
         if (openRequest == com.bqsqwad.share.transfer.TransferService.OPEN_TRANSFERS) {
             runCatching { nav.navigate(Routes.TRANSFERS) { launchSingleTop = true } }
             com.bqsqwad.share.transfer.TransferService.openRequests.value = null
+        } else if (openRequest == com.bqsqwad.share.OPEN_COURIER) {
+            runCatching { nav.navigate(Routes.COURIER) { launchSingleTop = true } }
+            com.bqsqwad.share.transfer.TransferService.openRequests.value = null
         }
     }
     val entry by nav.currentBackStackEntryAsState()

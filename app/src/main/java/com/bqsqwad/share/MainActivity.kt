@@ -82,9 +82,20 @@ class MainActivity : FragmentActivity() {
         intent?.getStringExtra(com.bqsqwad.share.transfer.TransferService.EXTRA_OPEN)?.let {
             com.bqsqwad.share.transfer.TransferService.openRequests.value = it
         }
+        val packUri = when (intent?.action) {
+            android.content.Intent.ACTION_VIEW -> intent.data
+            android.content.Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else -> null
+        }
+        if (packUri != null) {
+            com.bqsqwad.share.courier.CourierPack.incoming.value = packUri
+            com.bqsqwad.share.transfer.TransferService.openRequests.value = OPEN_COURIER
+        }
     }
 
 }
+
+const val OPEN_COURIER = "open_courier"
 
 private fun readCrashReport(dir: java.io.File): String? = runCatching {
     java.io.File(dir, "last_crash.txt")

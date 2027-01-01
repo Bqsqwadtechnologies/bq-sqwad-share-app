@@ -29,6 +29,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +77,8 @@ private fun field(value: String, onChange: (String) -> Unit, label: String, mono
 @Composable
 fun CourierScreen(nav: NavHostController, vm: ShareViewModel) {
     var mode by rememberSaveable { mutableStateOf("seal") }
+    val incoming by CourierPack.incoming.collectAsState()
+    LaunchedEffect(incoming) { if (incoming != null) mode = "open" }
     PageScaffold("Courier Pack", "Encrypted bundles that travel any way you like", onBack = { nav.popBackStack() }, nativeUnit = com.bqsqwad.share.ads.AdUnits.FILES_NATIVE) {
         GlassCard(Modifier.fillMaxWidth(), padding = 14.dp) {
             ListRow("How it works", "Seal files with a passcode. Send the pack by memory card, USB drive, Bluetooth, email or any messenger. Only someone with the passcode can open it.", Icons.Rounded.Inventory2, Bq.Hot)
@@ -169,11 +173,19 @@ private fun OpenPanel(vm: ShareViewModel) {
     var progress by remember { mutableFloatStateOf(-1f) }
     var opened by remember { mutableStateOf<CourierPack.Opened?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var packName by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) { pack = it; opened = null; error = null } }
+    val incoming by CourierPack.incoming.collectAsState()
+    LaunchedEffect(incoming) {
+        incoming?.let { pack = it; opened = null; error = null; pass = ""; CourierPack.incoming.value = null }
+    }
+    LaunchedEffect(pack) {
+        packName = pack?.let { u -> withContext(Dispatchers.IO) { CourierPack.displayName(context, u) } }
+    }
     val o = opened
     if (o == null) {
         GlassCard(Modifier.fillMaxWidth(), padding = 14.dp) {
-            ListRow(pack?.lastPathSegment?.substringAfterLast('/') ?: "No pack chosen", "Choose the .bqpack file you received", Icons.Rounded.Inventory2, Bq.Hot)
+            ListRow(packName ?: "No pack chosen", if (pack == null) "Choose the .bqpack file you received" else "Enter the passcode the sender gave you", Icons.Rounded.Inventory2, Bq.Hot)
         }
         field(pass, { pass = it.take(64) }, "Passcode", mono = true)
         if (progress >= 0f) LinearBar(progress, Modifier.fillMaxWidth(), Bq.Receive)

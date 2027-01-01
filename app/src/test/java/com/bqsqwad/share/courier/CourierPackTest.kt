@@ -59,4 +59,26 @@ class CourierPackTest {
         assertEquals(14, a.length); assertTrue(a != b)
         assertTrue(a.replace("-", "").length >= CourierPack.MIN_PASSCODE)
     }
+
+    /** Same nesting as CourierPack.seal(): the ZIP closes the sealer, then the sealer's own use{} closes it again. */
+    @Test fun zipInsideSealerLikeTheAppOpens() {
+        for (n in listOf(10, 5000, (1 shl 20) + 3)) {
+            val d = bytes(n)
+            val out = ByteArrayOutputStream()
+            CourierPack.ChunkedSealer(out, "ABCD-EFGH-JKLM").use { sealer ->
+                java.util.zip.ZipOutputStream(sealer).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("files/a.bin")); zip.write(d); zip.closeEntry()
+                    zip.putNextEntry(java.util.zip.ZipEntry("manifest.json")); zip.write("{}".toByteArray()); zip.closeEntry()
+                }
+            }
+            val got = CourierPack.ChunkedOpener(ByteArrayInputStream(out.toByteArray()), "ABCD-EFGH-JKLM").use { opener ->
+                java.util.zip.ZipInputStream(opener).use { zip ->
+                    var e = zip.nextEntry; var file: ByteArray? = null
+                    while (e != null) { val b = zip.readBytes(); if (e.name == "files/a.bin") file = b; e = zip.nextEntry }
+                    file
+                }
+            }
+            assertArrayEquals("size $n", d, got)
+        }
+    }
 }
