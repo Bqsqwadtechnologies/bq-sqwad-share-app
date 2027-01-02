@@ -699,6 +699,14 @@ internal fun openReceivedFile(context: Context, item: TransferEntity) {
                     return
                 }
             }
+            if (!installed) {
+                installReceivedAppBundle(context, file)
+                return
+            }
+        }
+        if (file.extension.equals("apks", ignoreCase = true)) {
+            installReceivedAppBundle(context, file)
+            return
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val mime = when {

@@ -1,5 +1,7 @@
 package com.bqsqwad.share.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,7 @@ fun TransfersScreen(nav: NavHostController, vm: ShareViewModel, inlineAds: Boole
     val peers by vm.connectedPeerIds.collectAsState()
     var filter by rememberSaveable { mutableStateOf(initialFilter ?: "ALL") }
     var retryItem by remember { mutableStateOf<TransferEntity?>(null) }
+    var detailsItem by remember { mutableStateOf<TransferEntity?>(null) }
     var deleteItem by remember { mutableStateOf<TransferEntity?>(null) }
 
     // Live speed: sample total active bytes once a second.
@@ -139,13 +142,41 @@ fun TransfersScreen(nav: NavHostController, vm: ShareViewModel, inlineAds: Boole
                     onDelete = { deleteItem = item },
                     onInstall = {
                         val f = item.localPath?.let { java.io.File(it) }
-                        if (f != null && f.extension.equals("apks", true)) installReceivedAppBundle(context, f) else openReceivedFile(context, item)
+                        if (f != null && com.bqsqwad.share.files.AppArchives.isAppArchive(f)) installReceivedAppBundle(context, f) else openReceivedFile(context, item)
                     },
+                    onHold = { detailsItem = item },
                 )
             }
         }
     }
 
+    detailsItem?.let { item ->
+        val f = item.localPath?.let { java.io.File(it) }
+        val isApp = f != null && com.bqsqwad.share.files.AppArchives.isAppArchive(f)
+        val available = f?.isFile == true
+        AlertDialog(
+            onDismissRequest = { detailsItem = null },
+            containerColor = Bq.Surface,
+            title = { Text(item.displayName.removePrefix("outgoing-"), color = Bq.Text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Muted((if (item.direction.equals("SEND", true)) "Sent" else "Received") + " · " + MediaRepository.formatBytes(item.bytes))
+                    if (!item.direction.equals("SEND", true)) {
+                        Text("Saved in", style = MaterialTheme.typography.labelMedium, color = Bq.Text)
+                        Muted(if (available) com.bqsqwad.share.files.PublicStorage.describeLocation(item.localPath) else "This file is no longer on this phone.")
+                        if (isApp && available) Muted("Tap Install to add this app to your phone.")
+                    }
+                }
+            },
+            confirmButton = {
+                if (!item.direction.equals("SEND", true) && available) TextButton(onClick = {
+                    detailsItem = null
+                    if (isApp) installReceivedAppBundle(context, f!!) else openReceivedFile(context, item)
+                }) { Text(if (isApp) "Install" else "Open", color = Bq.Cyan) }
+            },
+            dismissButton = { TextButton(onClick = { detailsItem = null }) { Text("Close", color = Bq.Muted) } },
+        )
+    }
     retryItem?.let { item ->
         AlertDialog(
             onDismissRequest = { retryItem = null },
@@ -177,11 +208,13 @@ fun TransfersScreen(nav: NavHostController, vm: ShareViewModel, inlineAds: Boole
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TransferCard(
     item: TransferEntity,
     onFavorite: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onCancel: () -> Unit,
     onRetry: () -> Unit, onOpen: () -> Unit, onDelete: () -> Unit, onInstall: () -> Unit,
+    onHold: () -> Unit = {},
 ) {
     val send = item.direction.equals("SEND", true)
     val (label, color) = when (item.status) {
@@ -196,7 +229,10 @@ private fun TransferCard(
         else -> item.status.lowercase().replaceFirstChar { it.uppercase() } to Bq.Muted
     }
     val isApp = item.displayName.endsWith(".apk", true) || item.displayName.endsWith(".apks", true)
-    GlassCard(Modifier.fillMaxWidth(), padding = 14.dp) {
+    GlassCard(
+        Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = onHold),
+        padding = 14.dp,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TransferItemIcon(item)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

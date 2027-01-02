@@ -283,7 +283,7 @@ internal fun installReceivedAppBundle(context: Context, archive: File) {
 
     var session: android.content.pm.PackageInstaller.Session? = null
     try {
-        require(archive.isFile && archive.canRead()) { "The received app bundle is unavailable." }
+        require(archive.isFile && archive.canRead()) { "The received app is no longer on this phone." }
         val installer = context.packageManager.packageInstaller
         val sessionId = installer.createSession(
             android.content.pm.PackageInstaller.SessionParams(
@@ -292,7 +292,13 @@ internal fun installReceivedAppBundle(context: Context, archive: File) {
         )
         session = installer.openSession(sessionId)
         var apkCount = 0
-        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+        if (archive.extension.equals("apk", ignoreCase = true)) {
+            session.openWrite("base.apk", 0L, archive.length()).use { output ->
+                archive.inputStream().use { input -> input.copyTo(output) }
+                session.fsync(output)
+            }
+            apkCount = 1
+        } else ZipInputStream(archive.inputStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
@@ -309,13 +315,16 @@ internal fun installReceivedAppBundle(context: Context, archive: File) {
             }
         }
         require(apkCount > 0) { "No APK files were found in this app bundle." }
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent(context, com.bqsqwad.share.MainActivity::class.java)
+        // Android answers with STATUS_PENDING_USER_ACTION; MainActivity shows the
+        // system "Do you want to install this app?" screen from that answer.
+        val launchIntent = Intent(context, com.bqsqwad.share.MainActivity::class.java)
+            .setAction(com.bqsqwad.share.ACTION_INSTALL_STATUS)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
             (if (android.os.Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
         val callback = android.app.PendingIntent.getActivity(context, sessionId, launchIntent, pendingFlags)
         session.commit(callback.intentSender)
-        Toast.makeText(context, "App installation started. Follow the Android installer prompts.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Preparing install… confirm on the next screen.", Toast.LENGTH_LONG).show()
     } catch (failure: Exception) {
         runCatching { session?.abandon() }
         Toast.makeText(

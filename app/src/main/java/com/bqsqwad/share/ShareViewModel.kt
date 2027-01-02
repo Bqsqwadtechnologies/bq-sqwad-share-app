@@ -26,6 +26,8 @@ import com.bqsqwad.share.data.SettingsStore
 import com.bqsqwad.share.data.UserSettings
 import com.bqsqwad.share.data.TransferDao
 import com.bqsqwad.share.files.FileUtilities
+import com.bqsqwad.share.files.AppArchives
+import com.bqsqwad.share.files.PublicStorage
 import com.bqsqwad.share.data.TransferEntity
 import com.bqsqwad.share.data.WebShareServer
 import com.bqsqwad.share.transfer.TransferService
@@ -144,6 +146,9 @@ class ShareViewModel @Inject constructor(
     val selectedTransferBytes = MutableStateFlow(0L)
     val autoSendPending = MutableStateFlow(false)
     val scannedReceiveCode = MutableStateFlow("")
+    /** Path of a received app that is not installed yet; the UI asks the user whether to install it. */
+    val pendingInstall = MutableStateFlow<String?>(null)
+    fun dismissPendingInstall() { pendingInstall.value = null }
     val scanCodeCheck = MutableStateFlow("")
     val verification: String get() = SessionCrypto.fingerprint(sessionKey)
     val keyText: String get() = SessionCrypto.keyToString(sessionKey)
@@ -506,8 +511,43 @@ class ShareViewModel @Inject constructor(
             val prefix = root.canonicalPath.trimEnd(File.separatorChar) + File.separator
             if (!canonicalPath.startsWith(prefix)) false
             else canonicalPath.removePrefix(prefix).substringBefore(File.separator) in allowedFolders
-        }
+        } || PublicStorage.isPublicReceivedFile(file)
     }.getOrDefault(false)
+
+    /**
+     * Saves a verified received file where the user can find it on the phone
+     * (Download, Pictures, Movies or Music › BQ Sqwad Share). Falls back to the
+     * app's own folder only when Android does not allow shared storage.
+     */
+    private suspend fun saveReceivedFile(source: File, name: String, mime: String): File = withContext(Dispatchers.IO) {
+        val kind = kindForMime(mime, name)
+        val publicDir = PublicStorage.directoryFor(context, kind)
+        if (publicDir != null) {
+            val saved = runCatching { FileUtilities.copyToUniqueDestination(source, publicDir, name) }
+                .onFailure { Log.w("ShareViewModel", "Shared-storage save failed; keeping the file in the app", it) }
+                .getOrNull()
+            if (saved != null) {
+                PublicStorage.index(context, saved, mime)
+                return@withContext saved
+            }
+        }
+        val privateDir = File(context.getExternalFilesDir(null) ?: context.filesDir, folderFor(kind))
+        val saved = FileUtilities.copyToUniqueDestination(source, privateDir, name)
+        if (mime.startsWith("image/")) runCatching { publishReceivedPhotoToGallery(saved, mime) }
+        saved
+    }
+
+    private fun savedMessage(file: File, mime: String): String {
+        val where = if (PublicStorage.isPublicReceivedFile(file)) PublicStorage.displayLocation(kindForMime(mime, file.name))
+            else "BQ Sqwad Share › Transfers"
+        return "Received ${file.name} · saved to $where"
+    }
+
+    /** After an app arrives, ask the user whether to install it when it is not on this phone yet. */
+    private suspend fun offerInstallIfNeeded(file: File) {
+        val needs = withContext(Dispatchers.IO) { AppArchives.needsInstall(context, file) }
+        if (needs) pendingInstall.value = file.absolutePath
+    }
 
     fun storage(): Pair<Long, Long> = runCatching {
         val stat = StatFs(context.filesDir.absolutePath)
@@ -550,19 +590,14 @@ class ShareViewModel @Inject constructor(
         val mime = resolver.getType(uri) ?: MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(safeName.substringAfterLast('.', "").lowercase())
             ?: "application/octet-stream"
-        val kind = kindForMime(mime, safeName)
-        val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, folderFor(kind))
-        check(directory.exists() || directory.mkdirs()) { "Could not prepare the received-file folder." }
         val staged = File(context.cacheDir, "bluetooth-import-${System.currentTimeMillis()}-${safeName}")
         try {
             resolver.openInputStream(uri)?.use { input -> staged.outputStream().use { output -> input.copyTo(output) } }
                 ?: error("Android could not read the selected Bluetooth file.")
-            val destination = FileUtilities.copyToUniqueDestination(staged, directory, safeName)
-            if (mime.startsWith("image/")) {
-                runCatching { publishReceivedPhotoToGallery(destination, mime) }
-                    .onFailure { incomingTransferMessage.value = "Photo imported. Gallery indexing could not complete." }
-            }
+            val destination = saveReceivedFile(staged, safeName, mime)
             record(destination.name, mime, destination.length(), "RECEIVE", "Bluetooth", destination.absolutePath)
+            incomingTransferMessage.value = savedMessage(destination, mime)
+            offerInstallIfNeeded(destination)
             destination.name
         } finally {
             staged.delete()
@@ -1374,15 +1409,7 @@ class ShareViewModel @Inject constructor(
                         val mime = incomingTransferMimes[transferId]
                             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(completed.extension.lowercase())
                             ?: "application/octet-stream"
-                        val kind = kindForMime(mime, name)
-                        val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, folderFor(kind))
-                        val destination = withContext(Dispatchers.IO) {
-                            FileUtilities.copyToUniqueDestination(completed, directory, name)
-                        }
-                        if (mime.startsWith("image/")) {
-                            runCatching { publishReceivedPhotoToGallery(destination, mime) }
-                                .onFailure { incomingTransferMessage.value = "Photo received in BQ Sqwad Share. Gallery indexing could not complete." }
-                        }
+                        val destination = saveReceivedFile(completed, name, mime)
                         val incomingRowId = incomingTransferRows.remove(transferId)
                         if (incomingRowId != null) {
                             dao.findById(incomingRowId)?.let {
@@ -1399,7 +1426,8 @@ class ShareViewModel @Inject constructor(
                             record(destination.name, mime, destination.length(), "RECEIVE", endpointId, destination.absolutePath)
                         }
                         transferHadSuccess.set(true)
-                        incomingTransferMessage.value = "Received and verified: " + destination.name
+                        incomingTransferMessage.value = savedMessage(destination, mime)
+                        offerInstallIfNeeded(destination)
                         sendWifiDirectBytesAsync(TransferProtocol.frame(
                             TransferProtocol.TYPE_ACK,
                             TransferProtocol.transferOffsetBody(transferId, completed.length()),

@@ -114,7 +114,7 @@ fun kindForMime(mime: String?, name: String): FileKind {
         m.startsWith("audio/") -> FileKind.MUSIC
         m == "text/plain" && n.endsWith(".txt") && n.startsWith("clip") -> FileKind.TEXT
         m.startsWith("text/") || n.endsWith(".pdf") || n.endsWith(".doc") || n.endsWith(".docx") || n.endsWith(".xls") || n.endsWith(".ppt") -> FileKind.DOCUMENT
-        n.endsWith(".apk") -> FileKind.APP
+        n.endsWith(".apk") || n.endsWith(".apks") -> FileKind.APP
         else -> FileKind.FILE
     }
 }

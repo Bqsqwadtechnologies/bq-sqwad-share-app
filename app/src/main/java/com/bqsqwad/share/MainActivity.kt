@@ -26,6 +26,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleOpenRequest(intent)
+        requestLegacyStorageIfNeeded()
         enableEdgeToEdge()
         WindowInsetsControllerCompat(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -69,6 +70,32 @@ class MainActivity : FragmentActivity() {
                     },
                 )
             }
+            val pendingInstall by vm.pendingInstall.collectAsState()
+            pendingInstall?.let { path ->
+                val app = java.io.File(path)
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { vm.dismissPendingInstall() },
+                    title = { androidx.compose.material3.Text("Install ${app.nameWithoutExtension}?") },
+                    text = {
+                        androidx.compose.material3.Text(
+                            "You received an app that isn't installed on this phone yet. It's saved in " +
+                                com.bqsqwad.share.files.PublicStorage.describeLocation(path) +
+                                ". Install it now?",
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            vm.dismissPendingInstall()
+                            com.bqsqwad.share.ui.installReceivedAppBundle(this, app)
+                        }) { androidx.compose.material3.Text("Install") }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { vm.dismissPendingInstall() }) {
+                            androidx.compose.material3.Text("Not now")
+                        }
+                    },
+                )
+            }
             ShareAppRoot(activity = this, vm = vm, settings = settings, ads = ads)
         }
     }
@@ -78,7 +105,46 @@ class MainActivity : FragmentActivity() {
         handleOpenRequest(intent)
     }
 
+    /** Android 9 and 10 need storage permission to save received files in Download, Pictures, Movies and Music. */
+    private fun requestLegacyStorageIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT > 29) return
+        val permission = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(permission), 4101)
+        }
+    }
+
+    /** Result of installing a received app through Android's PackageInstaller. */
+    private fun handleInstallStatus(intent: android.content.Intent): Boolean {
+        if (intent.action != ACTION_INSTALL_STATUS) return false
+        val status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
+        when (status) {
+            android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm = androidx.core.content.IntentCompat.getParcelableExtra(
+                    intent, android.content.Intent.EXTRA_INTENT, android.content.Intent::class.java,
+                )
+                if (confirm != null) runCatching { startActivity(confirm) }.onFailure {
+                    android.widget.Toast.makeText(this, "Android could not open the installer.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            android.content.pm.PackageInstaller.STATUS_SUCCESS ->
+                android.widget.Toast.makeText(this, "App installed.", android.widget.Toast.LENGTH_SHORT).show()
+            android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
+            Int.MIN_VALUE -> Unit
+            else -> {
+                val message = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)
+                android.widget.Toast.makeText(
+                    this,
+                    "Could not install this app" + (message?.let { ": $it" } ?: "."),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        return true
+    }
+
     private fun handleOpenRequest(intent: android.content.Intent?) {
+        if (intent != null && handleInstallStatus(intent)) return
         intent?.getStringExtra(com.bqsqwad.share.transfer.TransferService.EXTRA_OPEN)?.let {
             com.bqsqwad.share.transfer.TransferService.openRequests.value = it
         }
@@ -96,6 +162,7 @@ class MainActivity : FragmentActivity() {
 }
 
 const val OPEN_COURIER = "open_courier"
+const val ACTION_INSTALL_STATUS = "com.bqsqwad.share.action.INSTALL_STATUS"
 
 private fun readCrashReport(dir: java.io.File): String? = runCatching {
     java.io.File(dir, "last_crash.txt")
